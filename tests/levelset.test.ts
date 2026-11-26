@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLevel, type Dir } from '../src/game/level.ts';
-import { BUILTIN, checkLevelSet, DYES, dyeNumber, LIMITS, sigOf, sizeOk } from '../src/game/levelset.ts';
+import { BUILTIN, builtInSet, checkLevelSet, DYES, dyeNumber, LIMITS, sigOf, sizeOk } from '../src/game/levelset.ts';
 import { LEVELS } from '../src/game/levels.ts';
 import { isDone, newGame, roll } from '../src/game/rules.ts';
 import { floorConnected, hasPinch } from '../src/game/shape.ts';
@@ -36,21 +36,33 @@ function snake(rows: number, cols: number): { rows: string[]; par: number; solut
 }
 
 describe('the built-in level set', () => {
-  it('is the 80 levels of the game, numbered b01 to b80, with the eight dyes taking turns', () => {
+  it('is the 60 levels of the game, numbered b01 to b60, each with its own dye or else the eight dyes taking turns', () => {
     expect(BUILTIN.version).toBe(1);
-    expect(BUILTIN.levels).toHaveLength(80);
+    expect(BUILTIN.levels).toHaveLength(60);
     BUILTIN.levels.forEach((entry, i) => {
       expect(entry).toEqual({
         id: `b${String(i + 1).padStart(2, '0')}`,
         rows: LEVELS[i].rows,
-        dye: DYES[i % 8],
+        dye: LEVELS[i].dye ?? DYES[i % 8],
         par: LEVELS[i].par,
         solution: LEVELS[i].solution,
       });
     });
     expect(BUILTIN.levels[0]).toMatchObject({ id: 'b01', dye: '#2646b8', par: 3, solution: 'ULD' });
     expect(BUILTIN.levels[8].dye).toBe('#2646b8');
-    expect(BUILTIN.levels[79].id).toBe('b80');
+    expect(BUILTIN.levels[59].id).toBe('b60');
+    // 第 22 关是用户在配置页改过的那张，染料也是用户选的茜红
+    expect(BUILTIN.levels[21].dye).toBe('#c0302b');
+  });
+
+  it('gives a level its own dye when it has one, and the next of the eight in turn when it has none', () => {
+    const defs = [
+      { rows: ROWS, par: 1, solution: 'R' },
+      { rows: ROWS, par: 1, solution: 'R', dye: '#c0302b' },
+      { rows: ROWS, par: 1, solution: 'R' },
+    ];
+    expect(builtInSet(defs).levels.map((entry) => entry.dye)).toEqual([DYES[0], '#c0302b', DYES[2]]);
+    expect(builtInSet(defs).levels.map((entry) => entry.id)).toEqual(['b01', 'b02', 'b03']);
   });
 
   it('passes its own check, also after a trip through JSON', () => {
@@ -78,12 +90,12 @@ describe('checking a level set', () => {
   it('accepts 200 levels and the largest board either way up', () => {
     const many = Array.from({ length: 200 }, (_, i) => good({ id: `a${i}` }));
     expect(checkLevelSet(set(...many)).ok).toBe(true);
-    // 内置的最后一关是 23×17
-    const big = BUILTIN.levels[79];
-    expect([big.rows.length, big.rows[0].length]).toEqual([23, 17]);
+    // 内置的最后一关是 20×12
+    const big = BUILTIN.levels.at(-1)!;
+    expect([big.rows.length, big.rows[0].length]).toEqual([20, 12]);
     expect(checkLevelSet(set(big)).ok).toBe(true);
-    // 最大的 25×20，竖着、横着各一张：一条来回折的走廊
-    for (const [rows, cols] of [[25, 20], [20, 25]] as const) {
+    // 最大的 20×12，竖着、横着各一张：一条来回折的走廊
+    for (const [rows, cols] of [[20, 12], [12, 20]] as const) {
       const made = snake(rows, cols);
       expect([made.rows.length, made.rows[0].length]).toEqual([rows, cols]);
       expect(checkLevelSet(set(good(made))), `${rows}×${cols}`).toMatchObject({ ok: true });
@@ -139,12 +151,14 @@ describe('checking a level set', () => {
     ['a start written in lower case', set(good({ rows: ['s....', '#####', '#####', '#####', '#####'] })), 0, /三种字符/],
     ['a blank where a cell should be', set(good({ rows: ['S.. .', '#####', '#####', '#####', '#####'] })), 0, /三种字符/],
     ['a full-width full stop for floor', set(good({ rows: ['S..。.', '#####', '#####', '#####', '#####'] })), 0, /三种字符/],
-    ['only four rows', set(good({ rows: ROWS.slice(0, 4) })), 0, /5–25 之间，长边最多 25，短边最多 20/],
-    ['only four columns', set(good({ rows: ROWS.map((row) => row.slice(0, 4)) })), 0, /5–25/],
-    ['26 rows', set(good({ rows: open(26, 5) })), 0, /5–25/],
-    ['26 columns', set(good({ rows: open(5, 26) })), 0, /5–25/],
-    ['a short side of 21', set(good({ rows: open(25, 21) })), 0, /5–25/],
-    ['21 by 21', set(good({ rows: open(21, 21) })), 0, /5–25/],
+    ['only four rows', set(good({ rows: ROWS.slice(0, 4) })), 0, /5–20 之间，长边最多 20，短边最多 12/],
+    ['only four columns', set(good({ rows: ROWS.map((row) => row.slice(0, 4)) })), 0, /5–20/],
+    ['21 rows', set(good({ rows: open(21, 5) })), 0, /5–20/],
+    ['21 columns', set(good({ rows: open(5, 21) })), 0, /5–20/],
+    ['21 by 12, one row beyond the largest board', set(good({ rows: open(21, 12) })), 0, /5–20 之间，长边最多 20，短边最多 12/],
+    ['20 by 13, a short side of 13', set(good({ rows: open(20, 13) })), 0, /5–20 之间，长边最多 20，短边最多 12/],
+    ['13 by 13', set(good({ rows: open(13, 13) })), 0, /5–20/],
+    ['15 by 15, as levels 31 to 50 used to be', set(good({ rows: open(15, 15) })), 0, /5–20/],
 
     ['two starts', set(good({ rows: ['S...S', '#####', '#####', '#####', '#####'] })), 0, /起点/],
     ['no start', set(good({ rows: ['.....', '#####', '#####', '#####', '#####'] })), 0, /起点/],
@@ -224,7 +238,7 @@ describe('following the route that comes with a level', () => {
     expect(wrong).toBeGreaterThan(150);
   });
 
-  it('agrees with the rules on the routes of all 80 built-in levels, and on each of them cut one step short', () => {
+  it('agrees with the rules on the routes of all the built-in levels, and on each of them cut one step short', () => {
     for (const entry of BUILTIN.levels) {
       const rows = [...entry.rows];
       expect(accepts(rows, entry.solution), entry.id).toBe(true);
@@ -243,15 +257,19 @@ describe('the fingerprint of a map', () => {
   });
 
   it('is different for each of the built-in levels', () => {
-    expect(new Set(BUILTIN.levels.map((entry) => sigOf(entry.rows))).size).toBe(80);
+    expect(new Set(BUILTIN.levels.map((entry) => sigOf(entry.rows))).size).toBe(60);
   });
 });
 
 describe('the sizes a board may have', () => {
-  it('are 5 to 25 either way, with the longer side at most 25 and the shorter at most 20', () => {
-    expect(LIMITS).toEqual({ maxLevels: 200, minSide: 5, maxLong: 25, maxShort: 20 });
-    const allowed: Array<[number, number]> = [[5, 5], [25, 20], [20, 25], [20, 20], [5, 25], [25, 5], [23, 17], [17, 23]];
-    const refused: Array<[number, number]> = [[4, 9], [9, 4], [4, 4], [26, 5], [5, 26], [21, 21], [25, 21], [21, 25], [5.5, 5], [0, 0]];
+  it('are 5 to 20 either way, with the longer side at most 20 and the shorter at most 12', () => {
+    expect(LIMITS).toEqual({ maxLevels: 200, minSide: 5, maxLong: 20, maxShort: 12 });
+    const allowed: Array<[number, number]> = [[5, 5], [20, 12], [12, 20], [12, 12], [5, 20], [20, 5], [16, 8], [8, 16]];
+    const refused: Array<[number, number]> = [
+      [4, 9], [9, 4], [4, 4], [21, 5], [5, 21], [13, 13], [20, 13], [13, 20], [21, 12], [12, 21],
+      // 原来允许的几种：15×15（原来的 31–50 关）、23×17、25×20
+      [15, 15], [23, 17], [17, 23], [25, 20], [20, 25], [5.5, 5], [0, 0],
+    ];
     for (const [rows, cols] of allowed) expect(sizeOk(rows, cols), `${rows}×${cols}`).toBe(true);
     for (const [rows, cols] of refused) expect(sizeOk(rows, cols), `${rows}×${cols}`).toBe(false);
   });

@@ -109,7 +109,7 @@ class Editor {
   private readonly openSwitch = el<HTMLButtonElement>('switch-open-all');
 
   /**
-   * @param set 要编辑的关卡表：线上现在的那一份；线上还没发布过就是内置的 80 关
+   * @param set 要编辑的关卡表：线上现在的那一份；线上还没发布过就是内置的关卡
    */
   constructor(set: LevelSet, session: Session) {
     this.drafts = draftsOf(set);

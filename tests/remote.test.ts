@@ -97,6 +97,19 @@ describe('loading the level set when the game starts', () => {
     expect(loaded.set).toBe(BUILTIN);
   });
 
+  it('falls back to the built-in levels when online and in the kept copy there is only an old set with boards now too big', async () => {
+    // 2026-11-26 以前发布的关卡表里有 15×15 以上的图；上限改成 20×12 以后它通不过校验，游戏照样要能启动
+    const old = {
+      version: 1,
+      levels: [BUILTIN.levels[0], { id: 'old15', rows: ['S' + '.'.repeat(14), ...new Array<string>(14).fill('#'.repeat(15))], dye: '#2646b8', par: 1, solution: 'R' }],
+    };
+    for (const fetch of [answer(404, ''), online(old)]) {
+      const loaded = await loadLevelSet({ fetch, storage: new Shelf(old) });
+      expect(loaded.source).toBe('builtin');
+      expect(loaded.set).toBe(BUILTIN);
+    }
+  });
+
   it('leaves a good kept copy alone when what is online is no good', async () => {
     const storage = new Shelf(KEPT);
     await loadLevelSet({ fetch: online(BROKEN), storage });

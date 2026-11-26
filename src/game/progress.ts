@@ -2,7 +2,8 @@
 //
 // 成绩是第二版的存法。第一版按关卡的序号记成绩；关卡能在配置页里改、能换顺序之后，序号就对不上了，所以改成按关卡的固定编号记，
 // 并记下通关时那张图的指纹——图后来被改了，就知道当时的最好步数不能再算数。
-import { BUILTIN, sigOf, type LevelSet } from './levelset.ts';
+import { sigOf, type LevelSet } from './levelset.ts';
+import { V1_SIGS } from './v1-sigs.ts';
 
 export const SAVE_KEY = 'coloring-maze.v2';
 /** 第一版存档放在这里。升级时只读不删：万一新版有问题，退回旧代码还能接着用 */
@@ -66,17 +67,17 @@ function readV2(raw: string | null): Progress | null {
 }
 
 /**
- * 把第一版的存档转过来：那时只有内置的 80 关，第 i 个成绩就是内置第 i 关的，指纹按内置的图算。
+ * 把第一版的存档转过来：那时只有内置的 80 关，第 i 个成绩就是当时内置第 i 关的，编号是 b01–b80，
+ * 指纹按当时那张图算（V1_SIGS）。后来换了图的关，指纹对不上，成绩自然不算（见 bestOf）。
  * 那里面的"上次玩到哪一关"不搬：玩到第几关由 reachedFrom 按通过的关算出来。
  */
 function readV1(raw: string | null): Progress | null {
   const data = parse(raw);
   if (!data || !Array.isArray(data.best)) return null;
-  const builtIn = keysOf(BUILTIN);
   const kept: Array<[string, Done]> = [];
-  builtIn.forEach((key, i) => {
+  V1_SIGS.forEach((sig, i) => {
     const best: unknown = (data.best as unknown[])[i];
-    if (isBest(best)) kept.push([key.id, { best, sig: key.sig }]);
+    if (isBest(best)) kept.push([`b${String(i + 1).padStart(2, '0')}`, { best, sig }]);
   });
   return { done: Object.fromEntries(kept), muted: data.muted === true };
 }

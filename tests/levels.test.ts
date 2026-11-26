@@ -1,16 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { parseLevel, type Dir } from '../src/game/level.ts';
+import { BUILTIN, sizeOk } from '../src/game/levelset.ts';
 import { LEVELS } from '../src/game/levels.ts';
 import { isDone, newGame, roll, steps } from '../src/game/rules.ts';
 import { floorConnected, hasPinch } from '../src/game/shape.ts';
-import { analyze } from '../src/game/solver.ts';
+import { analyze, shortfall } from '../src/game/solver.ts';
 import { traceFloor } from '../src/view/outline.ts';
+import { seeded } from './helpers/random.ts';
+import { greedySteps } from '../tools/gen.ts';
+import { DESIGNS, LEVEL_22 } from '../tools/designs.ts';
 
 const size = (i: number): [rows: number, cols: number] => [LEVELS[i].rows.length, LEVELS[i].rows[0].length];
+const fingerprint = (value: unknown): string => {
+  const text = JSON.stringify(value);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16);
+};
 
 describe('the level set', () => {
-  it('has 80 levels', () => {
-    expect(LEVELS).toHaveLength(80);
+  it('has 60 levels', () => {
+    expect(LEVELS).toHaveLength(60);
   });
 
   it('has no level twice', () => {
@@ -18,53 +28,81 @@ describe('the level set', () => {
     expect(seen.size).toBe(LEVELS.length);
   });
 
-  it('never gets smaller or needs fewer steps from one level to the next', () => {
-    for (let i = 1; i < LEVELS.length; i++) {
+  it('still has the first 30 levels as they were, except level 22, which is the map the user drew on the config page', () => {
+    // 1–30 关只换了第 22 关（换成用户在配置页上改过的那张，染料也是用户选的）。重新生成关卡后这里要是不过，
+    // 说明前 30 关被换掉了（比如候选或者挑选的办法被动过）。
+    expect(LEVELS[21].rows).toEqual(LEVEL_22.rows);
+    expect(LEVELS[21].dye).toBe(LEVEL_22.dye);
+    expect(LEVELS[21].par).toBe(22);
+    expect(fingerprint(LEVELS.slice(0, 30))).toBe('60b7c93d');
+  });
+
+  it('goes from 5×5 up to 10×10 in the first 30 levels, never smaller and, level 22 aside, never fewer steps', () => {
+    expect(size(0)).toEqual([5, 5]);
+    expect(LEVELS[0].par).toBeLessThanOrEqual(4);
+    for (let i = 0; i < 30; i++) {
       const [rows, cols] = size(i);
-      const [prevRows, prevCols] = size(i - 1);
-      expect(rows, `第 ${i + 1} 关的行数`).toBeGreaterThanOrEqual(prevRows);
-      expect(cols, `第 ${i + 1} 关的列数`).toBeGreaterThanOrEqual(prevCols);
-      expect(LEVELS[i].par, `第 ${i + 1} 关的最少步数`).toBeGreaterThanOrEqual(LEVELS[i - 1].par);
+      expect(rows, `第 ${i + 1} 关`).toBe(cols);
+      expect(rows, `第 ${i + 1} 关`).toBeLessThanOrEqual(10);
+      if (i === 0) continue;
+      expect(rows, `第 ${i + 1} 关的大小`).toBeGreaterThanOrEqual(size(i - 1)[0]);
+      // 第 22 关是用户的图，比第 21 关少两步；第 23 关和第 21 关比
+      const before = i === 22 ? 20 : i - 1;
+      if (i !== 21) expect(LEVELS[i].par, `第 ${i + 1} 关的最少步数`).toBeGreaterThanOrEqual(LEVELS[before].par);
     }
   });
 
-  it('starts with a few steps on a small board and ends with well over a hundred on a big one', () => {
-    expect(size(0)).toEqual([5, 5]);
-    expect(LEVELS[0].par).toBeLessThanOrEqual(4);
-    expect(size(LEVELS.length - 1)).toEqual([23, 17]);
-    expect(LEVELS[LEVELS.length - 1].par).toBeGreaterThanOrEqual(140);
-  });
-
-  it('goes from 5×5 up to 10×10 in the first 30 levels, is 15×15 from level 31, and rectangular from level 51', () => {
-    LEVELS.forEach((_, i) => {
-      const [rows, cols] = size(i);
-      const where = `第 ${i + 1} 关`;
-      if (i < 30) {
-        expect(rows, where).toBe(cols);
-        expect(rows, where).toBeLessThanOrEqual(10);
-      } else if (i < 50) {
-        expect([rows, cols], where).toEqual([15, 15]);
-      } else if (i < 60) {
-        expect([rows, cols], where).toEqual([19, 15]);
-      } else if (i < 70) {
-        expect([rows, cols], where).toEqual([21, 15]);
-      } else {
-        expect([rows, cols], where).toEqual([23, 17]);
-      }
+  it('has levels 31 to 60 exactly as designed in tools/designs.ts, within the size limits', () => {
+    expect(DESIGNS).toHaveLength(30);
+    DESIGNS.forEach((design, i) => {
+      const where = `第 ${31 + i} 关（${design.name}）`;
+      const def = LEVELS[30 + i];
+      expect(def.rows, where).toEqual(design.rows);
+      expect(def.dye, where).toBe(design.dye);
+      const [rows, cols] = size(30 + i);
+      expect(sizeOk(rows, cols), where).toBe(true);
+      if (rows === cols) expect(rows, where).toBeLessThanOrEqual(12);
+      // 长方形的存的时候竖着放（行比列多）；游戏里按屏幕的横竖决定要不要翻过来
+      else expect(rows, where).toBeGreaterThan(cols);
+      // 有上下之分的图案只放在正方形上：长方形在竖屏上会被翻过来，房子、汉字就躺倒了
+      if (design.oriented) expect(rows, where).toBe(cols);
     });
   });
 
-  it('needs more steps in every rectangular level than in any square one', () => {
-    for (let i = 50; i < LEVELS.length; i++) expect(LEVELS[i].par, `第 ${i + 1} 关`).toBeGreaterThan(LEVELS[49].par);
+  it('ends with the 20×12 map the user drew on the config page', () => {
+    expect(size(59)).toEqual([20, 12]);
+    expect(LEVELS[59].par).toBe(85);
+    expect(LEVELS[59].dye).toBe('#1787c2');
+    expect(DESIGNS[29].kind).toBe('user');
   });
 
-  it('still has the first 50 levels exactly as they were before levels 51 to 80 were added', () => {
-    // 玩家存着的最好成绩是按这 50 关记的，所以它们一格都不能变。重新生成关卡后这里要是不过，
-    // 说明前 50 关被换掉了（比如正方形的候选或者挑选的办法被动过）。
-    const text = JSON.stringify(LEVELS.slice(0, 50));
-    let hash = 2166136261;
-    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-    expect((hash >>> 0).toString(16)).toBe('34d9a00c');
+  it('never puts two levels of the same kind, or of the same dye, next to each other from level 30 on', () => {
+    for (let i = 1; i < DESIGNS.length; i++) expect(DESIGNS[i].kind, `第 ${31 + i} 关`).not.toBe(DESIGNS[i - 1].kind);
+    for (let i = 30; i < LEVELS.length; i++) {
+      // 关卡表里真正用的染料：自己带的，或者按顺序轮到的那一种（第 30 关就是轮到的叶绿）
+      const dye = (j: number): string => BUILTIN.levels[j].dye;
+      expect(dye(i), `第 ${i + 1} 关`).not.toBe(dye(i - 1));
+    }
+  });
+
+  it('makes the step-by-step player waste steps on every new level: at least 1.3 times the fewest, and 1.5 times with 7 cells a step on the few-step ones', () => {
+    // "走一步看一步"：每步挑新染格子最多的方向（tools/gen.ts 的 greedySteps），取 30 次平均。比最少步数多得越多，越要先想好路线
+    DESIGNS.forEach((design, i) => {
+      if (design.kind === 'user') return;
+      const def = LEVELS[30 + i];
+      const level = parseLevel(def.rows);
+      const judge = seeded(12345);
+      let total = 0;
+      for (let k = 0; k < 30; k++) total += greedySteps(level, judge, 3000);
+      const ratio = total / 30 / def.par;
+      const where = `第 ${31 + i} 关（${design.name}）`;
+      if (design.kind === 'few') {
+        expect(ratio, where).toBeGreaterThanOrEqual(1.5);
+        expect(level.floorCount / def.par, where).toBeGreaterThanOrEqual(7);
+      } else {
+        expect(ratio, where).toBeGreaterThanOrEqual(1.3);
+      }
+    });
   });
 });
 
@@ -72,8 +110,7 @@ describe.each(LEVELS.map((def, i) => ({ def, number: i + 1 })))('level $number',
   const level = parseLevel(def.rows);
 
   it('is a board the tray can be built for', () => {
-    expect(level.rows).toBeGreaterThanOrEqual(5);
-    expect(level.rows).toBeLessThanOrEqual(23);
+    expect(sizeOk(level.rows, level.cols)).toBe(true);
     // 长方形的关卡存的时候竖着放（行比列多）；游戏里按屏幕的横竖决定要不要翻过来
     expect(level.rows).toBeGreaterThanOrEqual(level.cols);
     expect(hasPinch(level.floor, level.rows, level.cols)).toBe(false);
@@ -88,11 +125,15 @@ describe.each(LEVELS.map((def, i) => ({ def, number: i + 1 })))('level $number',
     expect(steps(game)).toBe(def.par);
   });
 
+  it('cannot trap the player, wherever the player goes', () => {
+    expect(shortfall(level)).toBe(0);
+  });
 });
 
-// 前 50 关（正方形）的最少步数由求解器来查。51 关起的长方形大图求解器搜不动，
-// 它们在 levels-51.test.ts 等几个文件里用整数规划来查。
-describe.each(LEVELS.slice(0, 50).map((def, i) => ({ def, number: i + 1 })))('level $number', ({ def }) => {
+// 12×12 以内的正方形（1–30 关，和 31–60 关里的正方形），最少步数再由求解器查一遍；
+// 长方形的求解器搜不动，它们和正方形一起在 levels-31.test.ts 等几个文件里用整数规划确认"再少一步就走不通"。
+const squares = LEVELS.map((def, i) => ({ def, number: i + 1 })).filter(({ def }) => def.rows.length === def.rows[0].length);
+describe.each(squares)('level $number', ({ def }) => {
   it('can be finished, cannot trap the player, and its stated fewest steps is right', () => {
     const a = analyze(parseLevel(def.rows), 20_000_000);
     expect(a.solvable).toBe(true);

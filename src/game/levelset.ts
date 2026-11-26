@@ -1,4 +1,4 @@
-// 关卡表：游戏里的全部关卡，按顺序排好。内置的 80 关是一份关卡表，配置页发布到线上的也是一份关卡表。
+// 关卡表：游戏里的全部关卡，按顺序排好。内置的关卡是一份关卡表，配置页发布到线上的也是一份关卡表。
 // 这里的校验是游戏、配置页、服务端三处共用的同一个函数，所以只有纯逻辑，不碰页面，也不抛异常。
 import { STEP, type Dir, type Level, type LevelDef } from './level.ts';
 import { LEVELS } from './levels.ts';
@@ -23,14 +23,15 @@ export interface LevelSet {
 }
 
 /**
- * 尺寸上的规定。最大 25×20：比内置关卡里最大的一张（23×17）再大一圈。这个上限不是哪里写死了做不到，
- * 而是图越大有三样东西一起变差，2026-11-20 都实测过——
- *   手机上的格子变小：竖屏 390×844 的手机上，23×17 一格约 15.5 像素，25×20 约 13.5 像素（360×740 上是 14.2 和 12.4）；
+ * 尺寸上的规定。最大 20×12：长边最多 20、短边最多 12，横竖都行。2026-11-26 从 25×20 收回来的：
+ * 图大了，手机上的格子小得看不清。竖屏 390×844 的手机上实测（2026-11-26）：25×20 一格只有 13.5 像素，
+ * 20×12 一格 26.8 像素，最大的正方形 12×12 一格 27.5 像素。这个上限不是哪里写死了做不到，而是图越大有三样东西一起变差——
+ *   手机上的格子变小；
  *   配置页算最少步数变慢：数字在 config/checker.ts 的 SOLVE_LIMIT_MS 那里；
  *   发布时服务端校验变慢：数字在 worker/api.ts 开头。
  * 最小 5 是因为长边不到 5 格时墙会高出取景范围（见 view/stage.ts 的 TALLEST）。
  */
-export const LIMITS = { maxLevels: 200, minSide: 5, maxLong: 25, maxShort: 20 } as const;
+export const LIMITS = { maxLevels: 200, minSide: 5, maxLong: 20, maxShort: 12 } as const;
 
 /** 尺寸不合规定时说的那句话 */
 const SIZE_RULE = `行、列都要在 ${LIMITS.minSide}–${LIMITS.maxLong} 之间，长边最多 ${LIMITS.maxLong}，短边最多 ${LIMITS.maxShort}`;
@@ -43,7 +44,7 @@ export function dyeNumber(css: string): number {
   return parseInt(css.slice(1), 16);
 }
 
-/** rows 行、cols 列的图合不合尺寸上的规定：行、列各 5–25，长边最多 25，短边最多 20 */
+/** rows 行、cols 列的图合不合尺寸上的规定：行、列各 5–20，长边最多 20，短边最多 12 */
 export function sizeOk(rows: number, cols: number): boolean {
   if (!Number.isInteger(rows) || !Number.isInteger(cols)) return false;
   const long = Math.max(rows, cols);
@@ -185,13 +186,16 @@ export function checkLevelSet(data: unknown): Checked {
   return { ok: true, set: openAll === true ? { version: 1, levels: out, openAll: true } : { version: 1, levels: out } };
 }
 
-function builtIn(): LevelSet {
+/**
+ * 把内置的关（defs）包成关卡表：编号按位置是 b01、b02……；染料用这一关自己的，没写的按老规矩轮着取那八种。
+ */
+export function builtInSet(defs: readonly LevelDef[]): LevelSet {
   return {
     version: 1,
-    levels: LEVELS.map((def, i) => ({
+    levels: defs.map((def, i) => ({
       id: `b${String(i + 1).padStart(2, '0')}`,
       rows: def.rows,
-      dye: DYES[i % DYES.length],
+      dye: def.dye ?? DYES[i % DYES.length],
       par: def.par,
       solution: def.solution,
     })),
@@ -199,7 +203,7 @@ function builtIn(): LevelSet {
 }
 
 /**
- * 内置的 80 关包成的关卡表：编号 b01–b80，染料按老规矩轮着取。
+ * 内置的关包成的关卡表（见 builtInSet）。
  * 线上还没发布过关卡、或者拿不到线上那份时，游戏和配置页用的就是它。
  */
-export const BUILTIN: LevelSet = /* @__PURE__ */ builtIn();
+export const BUILTIN: LevelSet = /* @__PURE__ */ builtInSet(LEVELS);

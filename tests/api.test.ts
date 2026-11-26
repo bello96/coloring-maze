@@ -171,8 +171,8 @@ describe('publishing', () => {
     expect([kv.data.get('levels:prev'), kv.data.get('levels')]).toEqual([stored('bb'), stored('cc')]);
   });
 
-  it('takes the 80 built-in levels', async () => {
-    expect(await answer(call('PUT', { token: 'secret', body: JSON.stringify(BUILTIN) }))).toEqual({ status: 200, body: { ok: true, count: 80 } });
+  it('takes the 60 built-in levels', async () => {
+    expect(await answer(call('PUT', { token: 'secret', body: JSON.stringify(BUILTIN) }))).toEqual({ status: 200, body: { ok: true, count: 60 } });
     expect(JSON.parse(kv.data.get('levels') ?? '')).toEqual(BUILTIN);
   });
 
@@ -534,8 +534,10 @@ describe('the stand-in API of the dev and preview servers', () => {
   });
 
   it('passes a large request body through whole', async () => {
-    // 内置 80 关轮着排满 200 关，六万多字节：一个网络包装不下，会分几段到
-    const many = { version: 1, levels: Array.from({ length: 200 }, (_, i) => ({ ...BUILTIN.levels[i % 80], id: `r${i}` })) };
+    // 内置的后 10 关（最大的几张）轮着排满 200 关，六万九千多字节：一个网络包装不下，会分几段到
+    const big = BUILTIN.levels.slice(-10);
+    const many = { version: 1, levels: Array.from({ length: 200 }, (_, i) => ({ ...big[i % big.length], id: `r${i}` })) };
+    expect(JSON.stringify(many).length).toBeGreaterThan(65_536);
     const base = await serve('configureServer');
     expect(await answer(publish(base, JSON.stringify(many)))).toEqual({ status: 200, body: { ok: true, count: 200 } });
     expect(await (await fetch(`${base}/api/levels`)).json()).toEqual(many);

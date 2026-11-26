@@ -1,5 +1,6 @@
-// 长方形的大图（第 51 关起）：确认标的最少步数真的是最少。
-// 这些图只有整数规划（tools/mip.ts）算得动，一关要算几秒到几十秒，所以分成几个测试文件，好让它们同时跑。
+// 第 31–60 关：确认标的最少步数真的是最少。
+// 长方形的图只有整数规划（tools/mip.ts）算得动（正方形的另外还由求解器查一遍，见 levels.test.ts），
+// 一关要算零点几秒到几秒，分成几个测试文件，好让它们同时跑。
 import { describe, expect, it } from 'vitest';
 import { parseLevel } from '../../src/game/level.ts';
 import { LEVELS } from '../../src/game/levels.ts';

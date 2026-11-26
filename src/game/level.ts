@@ -28,6 +28,8 @@ export interface LevelDef {
   readonly rows: readonly string[];
   readonly par: number;
   readonly solution: string;
+  /** 这一关自己的染料，写成 #rrggbb。内置的关大多不写，按顺序轮着用那八种（见 levelset.ts 的 builtInSet） */
+  readonly dye?: string;
 }
 
 /**
@@ -41,6 +43,7 @@ export function transposeDef(def: LevelDef): LevelDef {
     rows: Array.from({ length: def.rows[0].length }, (_, c) => def.rows.map((row) => row[c]).join('')),
     par: def.par,
     solution: [...def.solution].map((ch) => turned[ch]).join(''),
+    ...(def.dye === undefined ? {} : { dye: def.dye }),
   };
 }
 

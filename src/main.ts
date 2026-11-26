@@ -4,7 +4,7 @@ import { loadLevelSet } from './game/remote.ts';
 import { showBroken } from './ui/broken.ts';
 
 async function boot(): Promise<void> {
-  // 线上发布的关卡表：一开头就去拿，和下面等字体、画木纹同时进行。拿不到会自己退回上次留的那份或内置的 80 关
+  // 线上发布的关卡表：一开头就去拿，和下面等字体、画木纹同时进行。拿不到会自己退回上次留的那份或内置的关卡
   const levels = loadLevelSet();
   // 步数、新手指引上的字用这套字体，等它到了再亮出来，免得先闪一下系统里的字体；一秒半还没到就先用系统里的宋体。
   // 字体在下载的同时，先把木纹画好、把舞台搭起来（这要花零点几秒到一两秒），两件事不必一前一后。

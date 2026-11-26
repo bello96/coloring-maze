@@ -101,11 +101,17 @@ describe('shortestTour: the fewest steps, worked out as an integer programme', (
     expect(longest).toBeGreaterThan(40);
   }, 300_000);
 
-  it('agrees with the solver on the 15×15 levels of the game', () => {
-    for (let i = 30; i < 50; i++) {
-      const tour = shortestTour(parseLevel(LEVELS[i].rows))!;
-      expect(tour.par, `第 ${i + 1} 关`).toBe(LEVELS[i].par);
+  it('agrees with the solver on the square levels from 31 on', () => {
+    // 31–60 关里的正方形（12×12 以内）两种算法都算得动，答案得一样
+    let compared = 0;
+    for (let i = 30; i < LEVELS.length; i++) {
+      const def = LEVELS[i];
+      if (def.rows.length !== def.rows[0].length) continue;
+      const level = parseLevel(def.rows);
+      expect(shortestTour(level)!.par, `第 ${i + 1} 关`).toBe(analyze(level, 20_000_000).par);
+      compared++;
     }
+    expect(compared).toBe(14);
   }, 300_000);
 
   it('finds nothing shorter when asked for a route one step below the fewest', () => {
@@ -148,7 +154,8 @@ describe('shortestTour: the fewest steps, worked out as an integer programme', (
 describe('a level turned over its diagonal', () => {
   it('turns back into itself when turned twice', () => {
     for (const def of [LEVELS[0], LEVELS[17], LEVELS[LEVELS.length - 1]]) {
-      expect(transposeDef(transposeDef(def))).toEqual({ rows: [...def.rows], par: def.par, solution: def.solution });
+      // 自己带染料的关（第 22 关、31 关以后），翻两次染料也还在
+      expect(transposeDef(transposeDef(def))).toEqual({ ...def, rows: [...def.rows] });
     }
   });
 
@@ -156,6 +163,11 @@ describe('a level turned over its diagonal', () => {
     const turned = transposeDef({ rows: ['S.#', '...'], par: 2, solution: 'RD' });
     expect(turned.rows).toEqual(['S.', '..', '#.']);
     expect(turned.solution).toBe('DR');
+  });
+
+  it('keeps the dye of a level that has one of its own, and adds none to a level without', () => {
+    expect(transposeDef({ rows: ['S.'], par: 1, solution: 'R', dye: '#c0302b' }).dye).toBe('#c0302b');
+    expect('dye' in transposeDef({ rows: ['S.'], par: 1, solution: 'R' })).toBe(false);
   });
 
   it('is finished by the turned route in the same number of steps (every level of the game)', () => {

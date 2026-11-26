@@ -81,7 +81,7 @@ interface BootOptions {
   /** 存着的"玩到第几关"。不给的话：有 bests 的是只有老存档的人（数字由它算出来），没有 bests 的是第一次来的人 */
   readonly reached?: number;
   readonly screen?: { readonly width: number; readonly height: number };
-  /** 用哪份关卡表，不给就是内置的 80 关 */
+  /** 用哪份关卡表，不给就是内置的 60 关 */
   readonly set?: LevelSet;
   /** 打开网站时地址栏里的地址，不给就是 / */
   readonly path?: string;
@@ -134,7 +134,7 @@ function noteOf(el: FakeEl): { stars: number; text: string } | null {
   return { stars: stars.children.filter((star) => star.className.includes('won')).length, text: small.textContent };
 }
 /** 树滚到第 n 关（从 1 数起）在屏幕中间时，滚动条在哪 */
-const scrolledTo = (n: number, count = 80, width = 390, height = 844): number => Math.max(0, layoutTree(count, width).spots[n - 1].y - height / 2);
+const scrolledTo = (n: number, count = LEVELS.length, width = 390, height = 844): number => Math.max(0, layoutTree(count, width).spots[n - 1].y - height / 2);
 
 /** 从树上进第 n 关（从 1 数起），等它摆好。正在关里的话先回到树上 */
 async function enter(browser: FakeBrowser, n: number): Promise<void> {
@@ -400,13 +400,13 @@ describe('the tree of levels, behind the "levels" button', () => {
   it('has a leaf for every level, and a new player can press only the first', async () => {
     const { browser } = await boot({ enter: null });
     const knots = browser.knots();
-    expect(knots).toHaveLength(80);
-    expect(knots.map((el) => el.getAttribute('data-level'))).toEqual(Array.from({ length: 80 }, (_, i) => String(i + 1)));
+    expect(knots).toHaveLength(60);
+    expect(knots.map((el) => el.getAttribute('data-level'))).toEqual(Array.from({ length: 60 }, (_, i) => String(i + 1)));
     expect(kind(knots[0])).toBe('open');
     expect(knots[0].disabled).toBe(false);
     expect(knots.slice(1).every((el) => kind(el) === 'locked' && el.disabled)).toBe(true);
     expect(numberOn(knots[0])).toBe('1');
-    expect(numberOn(knots[79])).toBe('80');
+    expect(numberOn(knots[59])).toBe('60');
   });
 
   it('grows the leaves on alternating sides of the trunk, tips up, each with its shadow under it', async () => {
@@ -485,7 +485,7 @@ describe('the tree of levels, behind the "levels" button', () => {
   });
 
   it('opens at the very top for someone who has passed everything', async () => {
-    const { browser } = await boot({ bests: new Array<number>(80).fill(99), enter: null });
+    const { browser } = await boot({ bests: new Array<number>(LEVELS.length).fill(99), enter: null });
     expect(browser.el('tree').scrollTop).toBe(0);
   });
 
@@ -604,8 +604,8 @@ describe('the tree of levels, behind the "levels" button', () => {
     expect(board.style.width).toBe('390px');
     browser.resize(1280, 720);
     expect(board.style.width).toBe('560px');
-    expect(browser.knots()).toHaveLength(80);
-    expect(browser.el('tree').scrollTop).toBe(scrolledTo(1, 80, 560, 720));
+    expect(browser.knots()).toHaveLength(60);
+    expect(browser.el('tree').scrollTop).toBe(scrolledTo(1, 60, 560, 720));
     await browser.seconds(1);
     expect(app.view.stage.resizes).toHaveLength(resizes);
     expect(app.view.stage.renders).toBe(renders);
@@ -890,7 +890,7 @@ describe('the address of the page', () => {
     expect(inTurn.browser.entries).toEqual(['/12']);
   });
 
-  it.each(['/13', '/80', '/200'])('goes to the level in turn instead when the address is %s, which the player has not reached', async (path) => {
+  it.each(['/13', '/60', '/200'])('goes to the level in turn instead when the address is %s, which the player has not reached', async (path) => {
     const { app, browser } = await boot({ reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: 12, id: 'b12', phase: 'playing' });
     expect(browser.entries).toEqual(['/12']);
@@ -909,9 +909,20 @@ describe('the address of the page', () => {
   });
 
   it('opens on the last level for someone who has passed them all', async () => {
-    const { app, browser } = await boot({ reached: 81 });
-    expect(app.snapshot()).toMatchObject({ level: 80, id: 'b80', phase: 'playing' });
-    expect(browser.entries).toEqual(['/80']);
+    const { app, browser } = await boot({ reached: 61 });
+    expect(app.snapshot()).toMatchObject({ level: 60, id: 'b60', phase: 'playing' });
+    expect(browser.entries).toEqual(['/60']);
+  });
+
+  it('opens on the last level, with every leaf passed, for someone who had got further than there are levels now', async () => {
+    // 原来有 80 关，2026-11-26 起只剩 60 关：玩到第 75 关的老玩家，现在就是全通了
+    const { app, browser } = await boot({ reached: 75 });
+    expect(app.snapshot()).toMatchObject({ level: 60, id: 'b60', phase: 'playing' });
+    expect(browser.entries).toEqual(['/60']);
+    await browser.click('btn-levels');
+    const knots = browser.knots();
+    expect(knots).toHaveLength(60);
+    expect(knots.every((el) => kind(el) === 'done' && !el.disabled)).toBe(true);
   });
 
   it('follows the player on to the next level, as a new entry in the history', async () => {
@@ -1107,13 +1118,13 @@ describe('the address of the page', () => {
 });
 
 describe('with all levels open', () => {
-  /** 内置的 80 关，配置页上的"开放全部关卡"开着 */
+  /** 内置的 60 关，配置页上的"开放全部关卡"开着 */
   const OPEN: LevelSet = { ...BUILTIN, openAll: true };
 
   it('lets a new player press every leaf on the tree', async () => {
     const { browser } = await boot({ set: OPEN, enter: null });
     const knots = browser.knots();
-    expect(knots).toHaveLength(80);
+    expect(knots).toHaveLength(60);
     expect(kind(knots[0])).toBe('open');
     expect(knots.slice(1).every((el) => kind(el) === 'free')).toBe(true);
     expect(knots.every((el) => !el.disabled)).toBe(true);
@@ -1154,7 +1165,7 @@ describe('with all levels open', () => {
     expect(browser.entries).toEqual(['/2', '/6', '/7']);
   });
 
-  it.each(['/40', '/80'])('opens the level in the address %s although the player has not got that far', async (path) => {
+  it.each(['/40', '/60'])('opens the level in the address %s although the player has not got that far', async (path) => {
     const { app, browser } = await boot({ set: OPEN, reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: Number(path.slice(1)), phase: 'playing' });
     expect(browser.entries).toEqual([path]);
@@ -1162,7 +1173,7 @@ describe('with all levels open', () => {
     expect(browser.storage.get(LEVEL)).toBe('12');
   });
 
-  it.each(['/81', '/200', '/0', '/abc'])('still goes to the level in turn when the address is %s, which is no level', async (path) => {
+  it.each(['/61', '/200', '/0', '/abc'])('still goes to the level in turn when the address is %s, which is no level', async (path) => {
     const { app, browser } = await boot({ set: OPEN, reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: 12, id: 'b12', phase: 'playing' });
     expect(browser.entries).toEqual(['/12']);
@@ -1314,7 +1325,7 @@ describe('the guide for first-time players', () => {
 });
 
 describe('a rectangular level', () => {
-  // 第 51 关：存的是 19 行 × 15 列
+  // 第 51 关（箭）：存的是 20 行 × 10 列
   const upTo51 = { bests: new Array<number>(LEVELS.length).fill(999), enter: 51 };
   const WIDE = { width: 1280, height: 720 };
   /** rows 行、cols 列的托盘在现在这块屏幕上该有多大：屏幕上留给托盘的那一块，就是最后一次取景时四边让出界面之后剩下的 */
@@ -1325,22 +1336,22 @@ describe('a rectangular level', () => {
 
   it('stands upright on a tall screen', async () => {
     const { app } = await boot(upTo51);
-    expect([app.level.rows, app.level.cols]).toEqual([19, 15]);
+    expect([app.level.rows, app.level.cols]).toEqual([20, 10]);
     const { tray } = app.view.board;
-    const want = expected(app, 19, 15);
+    const want = expected(app, 20, 10);
     expect(tray.depth).toBeCloseTo(want.outerDepth, 9);
     expect(tray.width).toBeCloseTo(want.outerWidth, 9);
-    // 底板长的一边（19 格）总是 10 长；手机上一格只有十几像素，0.4 格太窄，边框放宽到了屏幕上 14 像素
+    // 底板长的一边（20 格）总是 10 长；手机上一格二十来像素，0.4 格还不到 14 像素，边框放宽到了屏幕上 14 像素
     expect(want.floorDepth).toBeCloseTo(10, 9);
-    expect(want.border).toBeGreaterThan(0.4 * (10 / 19));
+    expect(want.border).toBeGreaterThan(0.4 * (10 / 20));
     expect(app.snapshot().solution).toBe(LEVELS[50].solution);
   });
 
   it('lies on its side on a wide screen', async () => {
     const { app, browser } = await boot({ ...upTo51, screen: WIDE });
-    expect([app.level.rows, app.level.cols]).toEqual([15, 19]);
+    expect([app.level.rows, app.level.cols]).toEqual([10, 20]);
     const { tray } = app.view.board;
-    const want = expected(app, 15, 19);
+    const want = expected(app, 10, 20);
     expect(tray.width).toBeCloseTo(want.outerWidth, 9);
     expect(tray.depth).toBeCloseTo(want.outerDepth, 9);
     expect(want.floorWidth).toBeCloseTo(10, 9);
@@ -1361,6 +1372,8 @@ describe('a rectangular level', () => {
     const { app, browser } = await boot({ ...upTo51, screen: WIDE });
     const route = app.snapshot().solution;
     await play(browser, route.slice(0, 20));
+    // 撞墙后的那一下回弹要 0.7 秒才完全停稳：最后一步滚得远的话，0.8 秒的间隔里还没停稳，等它停稳再量
+    await browser.seconds(1);
     expect(stainMatchesRules(app)).toBe(true);
     expect(marbleOffCentre(app)).toBeLessThan(1e-6);
     await play(browser, route.slice(20));
@@ -1375,21 +1388,22 @@ describe('a rectangular level', () => {
     await play(browser, app.snapshot().solution.slice(0, 3));
     browser.resize(390, 844);
     await browser.seconds(1);
-    expect([app.level.rows, app.level.cols]).toEqual([15, 19]);
+    expect([app.level.rows, app.level.cols]).toEqual([10, 20]);
     expect(app.snapshot().steps).toBe(3);
     await browser.click('btn-restart');
     await browser.seconds(2);
-    expect([app.level.rows, app.level.cols]).toEqual([15, 19]);
-    await enter(browser, 52);
-    expect(app.snapshot()).toMatchObject({ level: 52, phase: 'playing' });
-    expect([app.level.rows, app.level.cols]).toEqual([19, 15]);
+    expect([app.level.rows, app.level.cols]).toEqual([10, 20]);
+    // 下一个长方形的关是第 53 关（街区，18 行 × 12 列；第 52 关是正方形）
+    await enter(browser, 53);
+    expect(app.snapshot()).toMatchObject({ level: 53, phase: 'playing' });
+    expect([app.level.rows, app.level.cols]).toEqual([18, 12]);
   });
 
   it('has the camera glide to fit while a tray of another shape slides in', async () => {
     const { app, browser } = await boot({ ...upTo51, enter: 50, screen: WIDE });
     const stage = app.view.stage;
-    // 第 50 关是 15×15 的正方形
-    const square = expected(app, 15, 15).outerWidth / 2;
+    // 第 50 关是 12×12 的正方形
+    const square = expected(app, 12, 12).outerWidth / 2;
     expect(stage.resizes.at(-1)!.box.halfWidth).toBeCloseTo(square, 9);
     expect(stage.resizes.at(-1)!.box.halfDepth).toBeCloseTo(square, 9);
     const before = stage.resizes.length;

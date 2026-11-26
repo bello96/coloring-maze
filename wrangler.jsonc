@@ -63,7 +63,7 @@
   //    （"Requests to static assets are free and unlimited"）。按上面的规则，算数的只有 /api/* 和找不到文件的请求：
   //    玩家每打开一次游戏读一次 /api/levels，算一次；从网站的根地址 / 进来的话页面本身是静态文件，不算，
   //    直接打开某一关的地址（/12，在那一关里刷新也是）页面要经过 Worker，多算一次。在游戏里换关只改地址栏，不发请求。
-  //    额度用完之后，/api/* 回 429，静态文件照常——游戏拿不到线上的关卡，就用上次留的那份或者内置的 80 关，
+  //    额度用完之后，/api/* 回 429，静态文件照常——游戏拿不到线上的关卡，就用上次留的那份或者内置的关卡，
   //    从根地址 / 进来不会打不开（直接打开关卡地址的请求这时会怎样，文档没有说，按打不开算）。
   //      https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
   //      https://developers.cloudflare.com/workers/platform/pricing/

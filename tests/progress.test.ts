@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN } from '../src/game/levelset.ts';
+import { BUILTIN, sigOf } from '../src/game/levelset.ts';
+import { LEVELS } from '../src/game/levels.ts';
 import {
   advanced,
   bestOf,
@@ -20,6 +21,7 @@ import {
   type LevelKey,
   type Progress,
 } from '../src/game/progress.ts';
+import { V1_SIGS } from '../src/game/v1-sigs.ts';
 
 const K = keysOf(BUILTIN);
 /** 自己造的几关：编号就是名字，指纹是编号后面加个 1 */
@@ -37,24 +39,43 @@ describe('where the save lives', () => {
   });
 
   it('knows each built-in level by its id and the fingerprint of its map', () => {
-    expect(K).toHaveLength(80);
+    expect(K).toHaveLength(60);
     expect(K[0].id).toBe('b01');
     expect(K[0].sig).toMatch(/^[0-9a-f]{8}$/);
-    expect(new Set(K.map((key) => key.sig)).size).toBe(80);
+    expect(new Set(K.map((key) => key.sig)).size).toBe(60);
   });
 });
 
 describe('reading a save', () => {
-  it('moves an old save over: bests by position become records by level id', () => {
+  it('moves an old save over: bests by position become records by level id, on the map that level had back then', () => {
     const p = loadProgress(null, JSON.stringify({ best: [3, 0, 6], last: 2, muted: true }));
-    expect(p).toEqual({ done: { b01: { best: 3, sig: K[0].sig }, b03: { best: 6, sig: K[2].sig } }, muted: true });
+    expect(p).toEqual({ done: { b01: { best: 3, sig: V1_SIGS[0] }, b03: { best: 6, sig: V1_SIGS[2] } }, muted: true });
   });
 
-  it('moves over all 80 bests of someone who finished the game', () => {
-    const p = loadProgress(null, JSON.stringify({ best: K.map((_, i) => i + 3), last: 79, muted: false }));
+  it('moves over all 80 bests of someone who finished the old game', () => {
+    const p = loadProgress(null, JSON.stringify({ best: V1_SIGS.map((_, i) => i + 3), last: 79, muted: false }));
     expect(Object.keys(p.done)).toHaveLength(80);
-    expect(p.done.b80).toEqual({ best: 82, sig: K[79].sig });
-    expect(reachedFrom(p, K)).toBe(81);
+    expect(p.done.b80).toEqual({ best: 82, sig: V1_SIGS[79] });
+    // 现在的关比 80 关少：通过的关里最靠后的是最后一关，所以是全通了
+    expect(reachedFrom(p, K)).toBe(K.length + 1);
+  });
+
+  it('knows the 80 maps an old save can speak of by their fingerprints', () => {
+    expect(V1_SIGS).toHaveLength(80);
+    expect(new Set(V1_SIGS).size).toBe(80);
+    for (const sig of V1_SIGS) expect(sig).toMatch(/^[0-9a-f]{8}$/);
+    // 第 1 关从来没变过
+    expect(V1_SIGS[0]).toBe(sigOf(LEVELS[0].rows));
+  });
+
+  it('gives no stars from an old save on the levels whose map has changed since: level 22 and every level from 31 on', () => {
+    const p = loadProgress(null, JSON.stringify({ best: V1_SIGS.map(() => 7), last: 79, muted: false }));
+    K.forEach((key, i) => {
+      const changed = i === 21 || i >= 30;
+      expect(bestOf(p, key), `第 ${i + 1} 关`).toBe(changed ? 0 : 7);
+      // 通过了照样算通过（后面的关不会因此锁上），只是没有成绩
+      expect(passed(p, key.id), `第 ${i + 1} 关`).toBe(true);
+    });
   });
 
   it('skips what makes no sense in an old save', () => {
@@ -157,7 +178,7 @@ describe('how far the player has got: one number', () => {
 
   it('is worked out from an older save: the level after the furthest one passed', () => {
     expect(reachedFrom(having(K.slice(0, 11)), K)).toBe(12);
-    expect(reachedFrom(having(K), K)).toBe(81);
+    expect(reachedFrom(having(K), K)).toBe(61);
     // 中间有没通过的也一样，看的是位置最靠后的那一关
     const [a, b, c, d] = keys('a', 'b', 'c', 'd');
     expect(reachedFrom(having([a, c]), [a, b, c, d])).toBe(4);
@@ -180,9 +201,9 @@ describe('how far the player has got: one number', () => {
   });
 
   it('keeps a veteran where they were when levels are put in or moved', () => {
-    // 通过了前 60 关，第 5 位插进一关：原来轮到的第 61 关现在排第 62
+    // 通过了前 50 关，第 5 位插进一关：原来轮到的第 51 关现在排第 52
     const list = [...K.slice(0, 4), { id: 'x1', sig: 'new' }, ...K.slice(4)];
-    expect(reachedFrom(having(K.slice(0, 60)), list)).toBe(62);
+    expect(reachedFrom(having(K.slice(0, 50)), list)).toBe(52);
     // 换了顺序：通过的两关挪到了第 2、3 位，轮到的是它们后面那一关
     const [a, b, c, d] = keys('a', 'b', 'c', 'd');
     expect(reachedFrom(having([a, b]), [c, a, b, d])).toBe(4);

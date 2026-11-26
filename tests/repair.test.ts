@@ -9,6 +9,25 @@ import { shortfall } from '../src/game/solver.ts';
 import { applyChanges, closestRepair, sound, suggestRepair, type Repair } from '../src/solve/repair.ts';
 import { randomMaze, seeded } from './helpers/random.ts';
 
+/** 原来的第 34 关（15×15）。2026-11-26 内置关卡换成 60 关以后它不在游戏里了，留在这里当一张"大图"的样本 */
+const OLD_34 = [
+  '#..........#...',
+  '...............',
+  '.S########.#.#.',
+  '....#..........',
+  '....#.####...#.',
+  '....#.####.....',
+  '...............',
+  '.....##.##..#..',
+  '...#.##.##..#..',
+  '............#..',
+  '.#.#.##.##.##.#',
+  '..............#',
+  '.#.####.###....',
+  '........###....',
+  '##..........##.',
+];
+
 /** 照定义把"合不合格"再查一遍，不用 repair.ts 自己的判断：地面至少两格、连成一片、没有只在角上相碰的墙、保证不会困死 */
 function fine(rows: readonly string[]): boolean {
   const level = parseLevel(rows);
@@ -406,10 +425,10 @@ describe('closestRepair: the careful search, six changes at most', () => {
     expect(took).toBeLessThan(30_000);
   }, 120_000);
 
-  it('finds something for a 15×15 level of the game that has been spoilt in three places', () => {
-    // 第 34 关：中间那条横道上多放一块墙（还和下面的墙只在角上相碰）、左下的空地上多放一块墙、竖着的那条墙顶上挖掉一格。
-    // 图这么大，第二层起就不是穷举了，靠的是"只留离合格最近的那些"——这里核对它在大图上确实走得通
-    let rows = [...LEVELS[33].rows];
+  it('finds something for a former 15×15 level of the game that has been spoilt in three places', () => {
+    // 原来的第 34 关（15×15，2026-11-26 换掉了）：中间那条横道上多放一块墙（还和下面的墙只在角上相碰）、左下的空地上多放一块墙、
+    // 竖着的那条墙顶上挖掉一格。图这么大，第二层起就不是穷举了，靠的是"只留离合格最近的那些"——这里核对它在大图上确实走得通
+    let rows = [...OLD_34];
     for (const [row, col, ch] of [
       [6, 7, '#'],
       [13, 3, '#'],
@@ -468,8 +487,8 @@ describe('suggestRepair: always an answer, however far the map is from sound', (
     beforeAll(() => {
       const maps: Array<[string, string[]]> = [
         ['blank 15×15', blank(15, 15)],
-        ['blank 17×23', blank(17, 23)],
-        ['blank 23×17', blank(23, 17)],
+        ['blank 12×20', blank(12, 20)],
+        ['blank 20×12', blank(20, 12)],
         ['checkers', CHECKERS],
       ];
       const rand = seeded(31);

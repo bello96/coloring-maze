@@ -30,11 +30,10 @@ describe('tray size', () => {
   it('gets a narrow border when the cells are small, and a wide one only when they are big', () => {
     // 第 1 关那样的 5×5：一格 2，边框 0.8
     expect(trayDims(5, 5).border).toBeCloseTo(0.8, 12);
-    // 第 71–80 关的 23×17：以前边框有将近三格宽，现在不到半格
-    const big = trayDims(17, 23);
+    // 最大的 20×12：长边 20 格，一格 0.5，边框 0.2，不到半格
+    const big = trayDims(12, 20);
     expect(big.border / big.cell).toBeLessThan(0.5);
-    // 最大的 25×20
-    expect(trayDims(20, 25).border).toBeCloseTo(0.16, 12);
+    expect(big.border).toBeCloseTo(0.2, 12);
   });
 
   it('keeps the border at least 14 px wide on the screen, as the level-config page does', () => {
@@ -50,16 +49,16 @@ describe('tray size', () => {
   });
 
   it('leaves the border at 0.4 cells where that is already wide enough, and widens it only where it is not', () => {
-    // 电脑上第 80 关那样的 23×17 横着摆：0.4 格就有十几像素，不用放宽
-    const desk = trayDims(17, 23, DESKTOP);
+    // 电脑上最大的 20×12 横着摆：0.4 格就有二十来像素，不用放宽
+    const desk = trayDims(12, 20, DESKTOP);
     expect(desk.border).toBeCloseTo(desk.cell * 0.4, 12);
     // 小图在手机上也不用放宽：5×5 一格就有六十来像素
     const small = trayDims(5, 5, PHONE);
     expect(small.border).toBeCloseTo(small.cell * 0.4, 12);
-    // 手机上竖着摆的 23×17、25×20：0.4 格只有七八个像素，放宽到 14 像素
+    // 手机上竖着摆的 20×12 和最大的正方形 12×12：0.4 格只有十一像素，放宽到 14 像素
     for (const [rows, cols] of [
-      [23, 17],
-      [25, 20],
+      [20, 12],
+      [12, 12],
     ]) {
       const phone = trayDims(rows, cols, PHONE);
       expect(phone.border, `${rows}×${cols}`).toBeGreaterThan(phone.cell * 0.4);

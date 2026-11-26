@@ -118,7 +118,7 @@ export function resize(rows: readonly string[], toRows: number, toCols: number):
   return out;
 }
 
-/** 另一边是 other 格的时候，这一边最多能有几格：长边最多 25，短边最多 20 */
+/** 另一边是 other 格的时候，这一边最多能有几格：长边最多 20，短边最多 12（见 LIMITS） */
 export function maxSide(other: number): number {
   return other > LIMITS.maxShort ? LIMITS.maxShort : LIMITS.maxLong;
 }

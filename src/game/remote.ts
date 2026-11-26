@@ -1,7 +1,7 @@
 // 游戏启动时去拿线上发布的关卡表。拿不到就退一步，再拿不到再退一步：
 //   1. 线上那份（/api/levels），拿到且通过校验就用它，并在浏览器里留一份；
 //   2. 上次留的那份（同样要过校验）；
-//   3. 内置的 80 关。
+//   3. 内置的关卡。
 // 哪一步出了问题都只在控制台记一句，绝不挡住游戏启动。
 import { BUILTIN, checkLevelSet, type LevelSet } from './levelset.ts';
 
@@ -105,7 +105,7 @@ export async function loadLevelSet(options: LoadOptions = {}): Promise<Loaded> {
     return { set: kept, source: 'cache' };
   }
 
-  // 3. 内置的 80 关
+  // 3. 内置的关卡
   note(`拿不到线上的关卡（${online}），上次留的那份${kept === '没有' ? '也没有' : `用不了（${kept}）`}，用内置的关卡`);
   return { set: BUILTIN, source: 'builtin' };
 }

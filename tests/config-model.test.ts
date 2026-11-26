@@ -10,7 +10,7 @@ const count = (rows: readonly string[], ch: string): number => rows.join('').spl
 describe('drafts', () => {
   it('start out as the levels of the set, and turn back into the same set', () => {
     const drafts = draftsOf(BUILTIN);
-    expect(drafts).toHaveLength(80);
+    expect(drafts).toHaveLength(60);
     expect(drafts[0]).toEqual({ id: 'b01', rows: BUILTIN.levels[0].rows, dye: '#2646b8', par: 3, solution: 'ULD' });
     expect(setOf(drafts)).toEqual(BUILTIN);
   });
@@ -57,8 +57,8 @@ describe('drafts', () => {
     expect(added).toMatchObject({ par: null, solution: null });
     expect(added.id).toMatch(/^[a-z0-9]{6}$/);
     expect(drafts.some((draft) => draft.id === added.id)).toBe(false);
-    // 第 80 关用的是第 8 种染料，下一种轮回第 1 种
-    expect(drafts[79].dye).toBe(DYES[7]);
+    // 最后一关（第 60 关，用户画的那张）用的是第 8 种染料湖蓝，下一种轮回第 1 种
+    expect(drafts[59].dye).toBe(DYES[7]);
     expect(added.dye).toBe(DYES[0]);
     expect(newDraft(drafts.slice(0, 3), seeded(5)).dye).toBe(DYES[3]);
     // 最后一关用的是自选的颜色：从第 1 种开始
@@ -153,9 +153,11 @@ describe('changing the size', () => {
 });
 
 describe('how long a side may be', () => {
-  it('is 25 while the other side is at most 20, and 20 once the other side is longer', () => {
-    expect([maxSide(5), maxSide(20), maxSide(21), maxSide(25)]).toEqual([25, 25, 20, 20]);
-    for (let other = 5; other <= 25; other++) {
+  it('is 20 while the other side is at most 12, and 12 once the other side is longer', () => {
+    expect([maxSide(5), maxSide(12), maxSide(13), maxSide(20)]).toEqual([20, 20, 12, 12]);
+    // 配置页的大小框照它夹住输进去的数：12 列的图输 25 行 → 20 行；20 行的图输 13 列 → 12 列；13 列的图输 21 行 → 12 行
+    expect([Math.min(maxSide(12), 25), Math.min(maxSide(20), 13), Math.min(maxSide(13), 21)]).toEqual([20, 12, 12]);
+    for (let other = 5; other <= 20; other++) {
       expect(sizeOk(other, maxSide(other)), `另一边 ${other}`).toBe(true);
       expect(sizeOk(other, maxSide(other) + 1), `另一边 ${other}`).toBe(false);
     }

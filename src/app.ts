@@ -55,7 +55,7 @@ export class App {
    * 所以每次要拿它拿主意之前先读一遍（见 sync）。
    */
   private reached = 0;
-  /** 关卡表：启动时拿到的那一份（线上发布的，或者内置的 80 关），见 start */
+  /** 关卡表：启动时拿到的那一份（线上发布的，或者内置的关卡），见 start */
   private levels: readonly LevelEntry[] = BUILTIN.levels;
   /** 每一关在存档里的编号和指纹，顺序和 levels 一样 */
   private keys: readonly LevelKey[] = keysOf(BUILTIN);
