@@ -101,17 +101,17 @@ describe('shortestTour: the fewest steps, worked out as an integer programme', (
     expect(longest).toBeGreaterThan(40);
   }, 300_000);
 
-  it('agrees with the solver on the square levels from 31 on', () => {
-    // 31–60 关里的正方形（12×12 以内）两种算法都算得动，答案得一样
+  it('agrees with the solver on the square levels from 20 on', () => {
+    // 20–70 关里的正方形（12×12 以内）两种算法都算得动，答案得一样
     let compared = 0;
-    for (let i = 30; i < LEVELS.length; i++) {
+    for (let i = 19; i < LEVELS.length; i++) {
       const def = LEVELS[i];
       if (def.rows.length !== def.rows[0].length) continue;
       const level = parseLevel(def.rows);
       expect(shortestTour(level)!.par, `第 ${i + 1} 关`).toBe(analyze(level, 20_000_000).par);
       compared++;
     }
-    expect(compared).toBe(14);
+    expect(compared).toBe(26);
   }, 300_000);
 
   it('finds nothing shorter when asked for a route one step below the fewest', () => {

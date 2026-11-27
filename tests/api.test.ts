@@ -171,8 +171,8 @@ describe('publishing', () => {
     expect([kv.data.get('levels:prev'), kv.data.get('levels')]).toEqual([stored('bb'), stored('cc')]);
   });
 
-  it('takes the 60 built-in levels', async () => {
-    expect(await answer(call('PUT', { token: 'secret', body: JSON.stringify(BUILTIN) }))).toEqual({ status: 200, body: { ok: true, count: 60 } });
+  it('takes the 70 built-in levels', async () => {
+    expect(await answer(call('PUT', { token: 'secret', body: JSON.stringify(BUILTIN) }))).toEqual({ status: 200, body: { ok: true, count: 70 } });
     expect(JSON.parse(kv.data.get('levels') ?? '')).toEqual(BUILTIN);
   });
 

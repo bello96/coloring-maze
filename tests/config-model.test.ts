@@ -10,7 +10,7 @@ const count = (rows: readonly string[], ch: string): number => rows.join('').spl
 describe('drafts', () => {
   it('start out as the levels of the set, and turn back into the same set', () => {
     const drafts = draftsOf(BUILTIN);
-    expect(drafts).toHaveLength(60);
+    expect(drafts).toHaveLength(70);
     expect(drafts[0]).toEqual({ id: 'b01', rows: BUILTIN.levels[0].rows, dye: '#2646b8', par: 3, solution: 'ULD' });
     expect(setOf(drafts)).toEqual(BUILTIN);
   });
@@ -57,9 +57,9 @@ describe('drafts', () => {
     expect(added).toMatchObject({ par: null, solution: null });
     expect(added.id).toMatch(/^[a-z0-9]{6}$/);
     expect(drafts.some((draft) => draft.id === added.id)).toBe(false);
-    // 最后一关（第 60 关，用户画的那张）用的是第 8 种染料湖蓝，下一种轮回第 1 种
-    expect(drafts[59].dye).toBe(DYES[7]);
-    expect(added.dye).toBe(DYES[0]);
+    // 最后一关（第 70 关，蜂巢）用的是第 4 种染料藤黄，下一种是第 5 种
+    expect(drafts[69].dye).toBe(DYES[3]);
+    expect(added.dye).toBe(DYES[4]);
     expect(newDraft(drafts.slice(0, 3), seeded(5)).dye).toBe(DYES[3]);
     // 最后一关用的是自选的颜色：从第 1 种开始
     expect(newDraft([{ ...drafts[0], dye: '#123456' }], seeded(5)).dye).toBe(DYES[0]);

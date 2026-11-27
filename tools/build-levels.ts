@@ -1,20 +1,20 @@
-// 生成 60 关并写进 src/game/levels.ts。
+// 生成 70 关并写进 src/game/levels.ts。
 //
-//   node tools/build-levels.ts             先给 5×5–10×10 每个尺寸造一大批候选，再按难度曲线挑出 1–30 关，接上 31–60 关
-//   node tools/build-levels.ts pool 9      只造 9×9 的候选（几个尺寸可以同时各开一个窗口跑）
+//   node tools/build-levels.ts             先给 5×5–8×8 每个尺寸造一大批候选，再按难度曲线挑出 1–19 关，接上 20–70 关
+//   node tools/build-levels.ts pool 8      只造 8×8 的候选（几个尺寸可以同时各开一个窗口跑）
 //   node tools/build-levels.ts pick        只重新挑选（用已经造好的候选）
 //
-// 1–30 关是生成器造出来、按难度曲线挑的，种子固定，重跑得到同样的 30 关；挑完之后第 22 关换成用户在配置页上改过的那张。
-// 31–60 关不是生成的：2026-11-26 起是手工设计、定稿在 tools/designs.ts 里的 30 张图（最后一张是用户在配置页画的），
-// 这里只给它们算最少步数和一种走法，并用两种办法各确认一遍。
-// 候选存在 node_modules/.cache/coloring-maze/ 里。
+// 1–19 关是生成器造出来、按难度曲线挑的，种子固定，重跑得到同样的 19 关。
+// 20–70 关不是生成的，是手工设计、定稿在 tools/designs.ts 里的 51 张图（第 31–59 关 2026-11-26 做的，第 20–30、61–70 关
+// 2026-11-27 做的，第 60 关是用户在配置页画的），这里只给它们算最少步数和一种走法，并用两种办法各确认一遍。
+// 候选存在 node_modules/.cache/coloring-maze/ 里（只有 5×5–8×8 的还用得上；9×9、10×10 的是当年挑 20–30 关剩下的）。
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseLevel, transposeDef, type LevelDef } from '../src/game/level.ts';
 import { analyze, shortfall, SolverLimitError } from '../src/game/solver.ts';
 import { seeded } from '../tests/helpers/random.ts';
-import { DESIGNS, LEVEL_22 } from './designs.ts';
+import { DESIGNS, FIRST_DESIGNED } from './designs.ts';
 import { blocks, carve, greedySteps, shapeOk, type Rand } from './gen.ts';
 import { shortestTour } from './mip.ts';
 
@@ -39,7 +39,7 @@ const CACHE = path.join(ROOT, 'node_modules', '.cache', 'coloring-maze');
 const TRIES: Record<number, number> = { 5: 30_000, 6: 40_000, 7: 50_000, 8: 50_000, 9: 60_000, 10: 60_000 };
 /** 求解一个候选最多搜多少局面，超过就放弃这个候选。 */
 const SEARCH_LIMIT = 6_000_000;
-/** 31–60 关确认最少步数时，整数规划换用的随机种子（和算最少步数时的不一样） */
+/** 设计出来的关确认最少步数时，整数规划换用的随机种子（和算最少步数时的不一样） */
 const CONFIRM_SEED = 20261126;
 
 const hashRows = (rows: string[]): number => {
@@ -125,8 +125,9 @@ function loadPool(n: number, build: boolean): Candidate[] {
 }
 
 /**
- * 1–30 关的难度曲线：每关的尺寸、最少步数（允许的范围）、希望的 gap，以及最少要有多开阔。
- * 最少步数从头到尾不减，尺寸也不减。
+ * 1–19 关的难度曲线：每关的尺寸、最少步数（允许的范围）、希望的 gap，以及最少要有多开阔。
+ * 最少步数从头到尾不减，尺寸也不减。挑的时候是一关接一关往后挑的，所以只留前 19 关挑出来的和原来一模一样。
+ * （原来还有第 20–30 关的 9×9、10×10，2026-11-27 换成了设计的图。）
  */
 interface Slot {
   n: number;
@@ -154,17 +155,6 @@ const PLAN: Slot[] = [
   { n: 8, par: [20, 20], gap: 6 },
   { n: 8, par: [21, 21], gap: 7 },
   { n: 8, par: [22, 22], gap: 8 },
-  { n: 8, par: [23, 23], gap: 9 },
-  { n: 9, par: [24, 24], gap: 7 },
-  { n: 9, par: [25, 25], gap: 8 },
-  { n: 9, par: [26, 26], gap: 9 },
-  { n: 9, par: [27, 27], gap: 10 },
-  { n: 9, par: [28, 28], gap: 12 },
-  { n: 10, par: [29, 29], gap: 9 },
-  { n: 10, par: [30, 30], gap: 10 },
-  { n: 10, par: [31, 31], gap: 12 },
-  { n: 10, par: [32, 33], gap: 14 },
-  { n: 10, par: [34, 40], gap: 16 },
 ];
 
 /** 两个同尺寸的迷宫有多少格不一样（占比） */
@@ -207,16 +197,8 @@ function pick(pools: Map<number, Candidate[]>): Candidate[] {
   return chosen;
 }
 
-/** 第 22 关换成用户的那张：最少步数和走法照样由求解器算（9×9，一层层全搜） */
-function level22(): LevelDef {
-  const level = parseLevel(LEVEL_22.rows);
-  const a = analyze(level, SEARCH_LIMIT, 'breadth');
-  if (!a.solvable || !a.safe) throw new Error('第 22 关（用户的图）通不了关，或者会困死');
-  return { rows: [...LEVEL_22.rows], par: a.par, solution: a.solution, dye: LEVEL_22.dye };
-}
-
 /**
- * 31–60 关：最少步数和走法用整数规划算，再用另一种办法确认——
+ * 20–70 关：最少步数和走法用整数规划算，再用另一种办法确认——
  * 正方形的交给求解器（搜索，和整数规划是两条完全不同的路）再算一遍，最少步数必须一样；
  * 所有的都沿对角线翻过来（行列对调，玩法不变，交给整数规划的是另一道题）、换一个随机种子，问"比这再少一步行不行"，必须是不行。
  * 还要确认怎么走都不会困死。
@@ -224,7 +206,7 @@ function level22(): LevelDef {
 function designed(): LevelDef[] {
   const t0 = performance.now();
   const out = DESIGNS.map((design, i): LevelDef => {
-    const where = `第 ${31 + i} 关（${design.name}）`;
+    const where = `第 ${FIRST_DESIGNED + i} 关（${design.name}）`;
     const level = parseLevel(design.rows);
     if (shortfall(level) !== 0) throw new Error(`${where}：不能保证不会困死`);
     const tour = shortestTour(level);
@@ -240,7 +222,7 @@ function designed(): LevelDef[] {
     }
     return def;
   });
-  console.log(`31–60 关都算好、确认过了（${((performance.now() - t0) / 1000).toFixed(0)} 秒）`);
+  console.log(`${FIRST_DESIGNED}–${FIRST_DESIGNED + DESIGNS.length - 1} 关都算好、确认过了（${((performance.now() - t0) / 1000).toFixed(0)} 秒）`);
   return out;
 }
 
@@ -248,7 +230,7 @@ function write(levels: readonly LevelDef[]): void {
   const lines: string[] = [
     '// 这个文件由 tools/build-levels.ts 生成（npm run levels），不要手改。',
     '// 每一关都确认过：能通关、不会困死，par 是真正的最少步数，solution 是其中一种走法。',
-    '// 1–30 关是生成器造的（第 22 关是用户在配置页改过的那张），31–60 关是手工设计的（见 tools/designs.ts）。',
+    '// 1–19 关是生成器造的，20–70 关是手工设计的（见 tools/designs.ts；第 60 关是用户在配置页画的那张）。',
     "import type { LevelDef } from './level.ts';",
     '',
     'export const LEVELS: readonly LevelDef[] = [',
@@ -268,7 +250,8 @@ function write(levels: readonly LevelDef[]): void {
   writeFileSync(path.join(ROOT, 'src', 'game', 'levels.ts'), lines.join('\n'));
 }
 
-const SIZES: readonly number[] = [5, 6, 7, 8, 9, 10];
+/** 挑 1–19 关要用到的候选尺寸 */
+const SIZES: readonly number[] = [...new Set(PLAN.map((slot) => slot.n))];
 
 function main(): void {
   const [command, arg] = process.argv.slice(2);
@@ -279,7 +262,7 @@ function main(): void {
   const pools = new Map<number, Candidate[]>();
   for (const n of SIZES) pools.set(n, loadPool(n, command !== 'pick'));
   const first: LevelDef[] = pick(pools).map((c) => ({ rows: c.rows, par: c.par, solution: c.solution }));
-  first[21] = level22();
+  if (first.length !== FIRST_DESIGNED - 1) throw new Error(`生成的关有 ${first.length} 关，设计的关却从第 ${FIRST_DESIGNED} 关开始`);
   const levels = [...first, ...designed()];
   write(levels);
   levels.forEach((def, i) => {
@@ -287,7 +270,7 @@ function main(): void {
     const judge = seeded(12345);
     let total = 0;
     for (let k = 0; k < 30; k++) total += greedySteps(level, judge, 3000);
-    const design = i >= 30 ? DESIGNS[i - 30] : null;
+    const design = i >= FIRST_DESIGNED - 1 ? DESIGNS[i - FIRST_DESIGNED + 1] : null;
     console.log(
       `第 ${String(i + 1).padStart(2)} 关 ${level.rows}×${level.cols} ${(design?.name ?? '').padEnd(6, '　')} 最少 ${String(def.par).padStart(3)} 步  走一步看一步 ×${(total / 30 / def.par).toFixed(2)}  每步 ${(level.floorCount / def.par).toFixed(1)} 格`,
     );

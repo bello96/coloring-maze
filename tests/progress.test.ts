@@ -39,10 +39,10 @@ describe('where the save lives', () => {
   });
 
   it('knows each built-in level by its id and the fingerprint of its map', () => {
-    expect(K).toHaveLength(60);
+    expect(K).toHaveLength(70);
     expect(K[0].id).toBe('b01');
     expect(K[0].sig).toMatch(/^[0-9a-f]{8}$/);
-    expect(new Set(K.map((key) => key.sig)).size).toBe(60);
+    expect(new Set(K.map((key) => key.sig)).size).toBe(70);
   });
 });
 
@@ -68,10 +68,11 @@ describe('reading a save', () => {
     expect(V1_SIGS[0]).toBe(sigOf(LEVELS[0].rows));
   });
 
-  it('gives no stars from an old save on the levels whose map has changed since: level 22 and every level from 31 on', () => {
+  it('gives no stars from an old save on the levels whose map has changed since: every level from 20 on', () => {
     const p = loadProgress(null, JSON.stringify({ best: V1_SIGS.map(() => 7), last: 79, muted: false }));
     K.forEach((key, i) => {
-      const changed = i === 21 || i >= 30;
+      // 1–19 关一直没变；第 31–60 关 2026-11-26 换了图，第 20–30 关 2026-11-27 换了图，第 61–70 关是新加的
+      const changed = i >= 19;
       expect(bestOf(p, key), `第 ${i + 1} 关`).toBe(changed ? 0 : 7);
       // 通过了照样算通过（后面的关不会因此锁上），只是没有成绩
       expect(passed(p, key.id), `第 ${i + 1} 关`).toBe(true);
@@ -178,7 +179,7 @@ describe('how far the player has got: one number', () => {
 
   it('is worked out from an older save: the level after the furthest one passed', () => {
     expect(reachedFrom(having(K.slice(0, 11)), K)).toBe(12);
-    expect(reachedFrom(having(K), K)).toBe(61);
+    expect(reachedFrom(having(K), K)).toBe(71);
     // 中间有没通过的也一样，看的是位置最靠后的那一关
     const [a, b, c, d] = keys('a', 'b', 'c', 'd');
     expect(reachedFrom(having([a, c]), [a, b, c, d])).toBe(4);

@@ -34,23 +34,14 @@ const SLIDE = 27;
 const LINGER = 6;
 
 /**
- * 弹珠滚动时托盘朝那个方向倾斜多少（弧度）：像是有人把托盘的一边稍稍抬起来让球滚。
- * 只要隐约看得出来就够（0.2 度多一点，电脑上托盘边抬起一两个像素）：大了每走一步整个画面都跟着晃，看着累。
- * 0.034 和 0.011 都试过，玩的人都嫌太明显。
+ * 托盘在玩的时候一动不动：弹珠滚动时不倾斜，撞墙时也不晃。
+ * 以前有过"朝滚动的方向倾一点、撞墙时放平并被带得一晃"，倾斜从 0.034 一路减到 0.004 弧度，玩的人还是嫌整个棋盘跟着抖，2026-11-27 去掉了。
+ * 托盘只在换关时整个滑进、滑出。
  */
-const TILT = 0.004;
-/**
- * 倾斜和放平要多久（秒，越小越快）。
- * 托盘在动的每一帧影子都要重画，所以不能拖得太久：幅度小了之后用 0.06，从抬起到放平用的帧数和原来差不多。
- */
-const TILT_TIME = 0.06;
-
 interface Board {
   readonly tray: Tray;
   readonly marble: Marble;
   readonly drops: Drops;
-  /** 托盘现在的倾斜（x：近的一边低；z：右边低），以及正要变成的样子 */
-  readonly tilt: { x: number; z: number; toX: number; toZ: number };
 }
 
 const easeInOut = (k: number): number => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -87,7 +78,7 @@ export class GameView {
   private readonly budget: number;
   /** 盯着帧率、决定画面画多细 */
   private governor = new Governor(1);
-  /** 上一帧各个托盘的位置和倾斜，用来看它们动没动（动了影子才要重画） */
+  /** 上一帧各个托盘的位置，用来看它们动没动（动了影子才要重画） */
   private trayPose = '';
   /** 画面被别的东西整个盖住了（选关树亮着），见 cover */
   private covered = false;
@@ -128,25 +119,11 @@ export class GameView {
     if (this.extras.length > 0) this.extras = this.extras.filter((extra) => extra(t));
 
     let dropsMoving = false;
-    let tilting = false;
     let pose = '';
     for (const b of [this.board, this.leaving]) {
       if (!b) continue;
-      // 托盘的倾斜一点点地跟上去；抬起一边的同时整体略微升高，这样低的那一边始终贴着桌面
-      const tilt = b.tilt;
-      const follow = 1 - Math.exp(-dt / TILT_TIME);
-      tilt.x += (tilt.toX - tilt.x) * follow;
-      tilt.z += (tilt.toZ - tilt.z) * follow;
-      if (Math.abs(tilt.toX - tilt.x) + Math.abs(tilt.toZ - tilt.z) < 1e-4) {
-        tilt.x = tilt.toX;
-        tilt.z = tilt.toZ;
-      } else {
-        tilting = true;
-      }
-      b.tray.group.rotation.set(tilt.x, 0, -tilt.z);
-      b.tray.group.position.y = (b.tray.depth / 2) * Math.abs(Math.sin(tilt.x)) + (b.tray.width / 2) * Math.abs(Math.sin(tilt.z));
       const at = b.tray.group.position;
-      pose += `${at.x},${at.z},${tilt.x},${tilt.z};`;
+      pose += `${at.x},${at.z};`;
       b.tray.stain.uniforms.uTime.value = t;
       const m = b.marble.group;
       b.tray.stain.setBall(m.position.x, m.position.y, m.position.z, m.visible ? b.marble.radius : 0);
@@ -159,7 +136,7 @@ export class GameView {
       this.trayPose = pose;
     }
 
-    const busy = this.ball !== null || this.extras.length > 0 || this.timers.length > 0 || dropsMoving || tilting;
+    const busy = this.ball !== null || this.extras.length > 0 || this.timers.length > 0 || dropsMoving;
     if (busy) this.activeUntil = t + LINGER;
     // 平时动画演完还要接着画几秒（等染料变干）；被盖住的时候没人看，演完就停
     if (this.covered ? busy : t < this.activeUntil) {
@@ -293,13 +270,12 @@ export class GameView {
     const drops = new Drops(dye, (x, z) => tray.isFloorAt(x, z));
     marble.group.visible = false;
     tray.group.add(marble.group, drops.mesh);
-    const next: Board = { tray, marble, drops, tilt: { x: 0, z: 0, toX: 0, toZ: 0 } };
+    const next: Board = { tray, marble, drops };
 
     this.interrupt();
     this.ball = null;
     this.events.rolling(0);
     const old = this.board;
-    if (old) old.tilt.toX = old.tilt.toZ = 0;
     this.board = next;
     this.stage.board.add(tray.group);
     // 新托盘的大小可能和旧的不一样（长方形的关卡）：趁着换托盘，把镜头也移到正好装下新托盘的地方。
@@ -358,10 +334,6 @@ export class GameView {
       this.at(when, () => (fresh ? tray.stain.dye(cell, when, from12) : tray.stain.wet(cell, when)));
     });
 
-    // 托盘朝滚动的方向倾过去，撞墙时放平
-    board.tilt.toX = dz * TILT;
-    board.tilt.toZ = dx * TILT;
-
     return this.wait((finish) => {
       let rolled = 0;
       let hit = false;
@@ -380,11 +352,9 @@ export class GameView {
           hit = true;
           rolled = gap;
           const strength = profile.endSpeed / TOP_SPEED;
-          board.tilt.toX = board.tilt.toZ = 0;
           this.events.rolling(0);
           this.events.impact(strength);
           drops.burst(to.x + dx * (gap + marble.radius * 0.9), marble.radius * 0.5, to.z + dz * (gap + marble.radius * 0.9), dx, dz, Math.round(4 + strength * 8), strength, tray.cell);
-          this.nudge(tray, dx, dz, strength);
           finish();
         }
         const since = dt - profile.duration;
@@ -437,7 +407,6 @@ export class GameView {
     if (!board) return Promise.resolve();
     const { tray, marble } = board;
     this.interrupt();
-    board.tilt.toX = board.tilt.toZ = 0;
     const [dz, dx] = STEP[move.dir];
     const from = tray.cellCenter(move.from).clone();
     const to = tray.cellCenter(move.to).clone();
@@ -479,7 +448,6 @@ export class GameView {
     if (!board) return Promise.resolve();
     const { tray, marble } = board;
     this.interrupt();
-    board.tilt.toX = board.tilt.toZ = 0;
     this.events.rolling(0);
     const t0 = this.now();
     for (let cell = 0; cell < tray.level.floor.length; cell++) {
@@ -576,22 +544,6 @@ export class GameView {
       return true;
     };
     this.wake();
-  }
-
-  /** 弹珠撞墙，托盘被带得顺着那个方向微微一晃 */
-  private nudge(tray: Tray, dx: number, dz: number, strength: number): void {
-    const t0 = this.now();
-    const size = 0.05 * strength;
-    this.extras.push((t) => {
-      const dt = t - t0;
-      const off = size * Math.sin(dt * 58) * Math.exp(-dt / 0.055);
-      tray.group.position.x = dx * off;
-      tray.group.position.z = dz * off;
-      if (dt < 0.35) return true;
-      tray.group.position.x = 0;
-      tray.group.position.z = 0;
-      return false;
-    });
   }
 
   // ───────────────────────── 给自动化检查用 ─────────────────────────

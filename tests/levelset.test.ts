@@ -36,9 +36,9 @@ function snake(rows: number, cols: number): { rows: string[]; par: number; solut
 }
 
 describe('the built-in level set', () => {
-  it('is the 60 levels of the game, numbered b01 to b60, each with its own dye or else the eight dyes taking turns', () => {
+  it('is the 70 levels of the game, numbered b01 to b70, each with its own dye or else the eight dyes taking turns', () => {
     expect(BUILTIN.version).toBe(1);
-    expect(BUILTIN.levels).toHaveLength(60);
+    expect(BUILTIN.levels).toHaveLength(70);
     BUILTIN.levels.forEach((entry, i) => {
       expect(entry).toEqual({
         id: `b${String(i + 1).padStart(2, '0')}`,
@@ -90,8 +90,8 @@ describe('checking a level set', () => {
   it('accepts 200 levels and the largest board either way up', () => {
     const many = Array.from({ length: 200 }, (_, i) => good({ id: `a${i}` }));
     expect(checkLevelSet(set(...many)).ok).toBe(true);
-    // 内置的最后一关是 20×12
-    const big = BUILTIN.levels.at(-1)!;
+    // 内置的第 60 关（用户在配置页画的那张）是 20×12
+    const big = BUILTIN.levels[59];
     expect([big.rows.length, big.rows[0].length]).toEqual([20, 12]);
     expect(checkLevelSet(set(big)).ok).toBe(true);
     // 最大的 20×12，竖着、横着各一张：一条来回折的走廊
@@ -257,7 +257,7 @@ describe('the fingerprint of a map', () => {
   });
 
   it('is different for each of the built-in levels', () => {
-    expect(new Set(BUILTIN.levels.map((entry) => sigOf(entry.rows))).size).toBe(60);
+    expect(new Set(BUILTIN.levels.map((entry) => sigOf(entry.rows))).size).toBe(70);
   });
 });
 

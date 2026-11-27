@@ -138,11 +138,11 @@ export class Sound {
     this.hiss(ctx, 'bandpass', 1900, 0.08, 0.2, 0.5);
   }
 
-  /** 通关：几声往上走的铃音，星越多响得越多 */
+  /** 通关：几声往上走的铃音，星越多响得越多（1 星两声，5 星六声） */
   win(stars: number): void {
     const ctx = this.ready;
     if (!ctx) return;
-    const notes = [523.25, 659.25, 783.99, 1046.5].slice(0, stars + 1);
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].slice(0, stars + 1);
     notes.forEach((f, i) => {
       const at = ctx.currentTime + 0.08 + i * 0.115;
       this.ping(ctx, f, 0.15, 0.95, 0, 'sine', at);

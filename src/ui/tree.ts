@@ -3,6 +3,7 @@
 // 通过的关，叶片和枝上的小叶子染上那一关的染料——树是一关一关被"染"出来的。
 // 用的是普通的网页元素加几张 SVG，上下滚动交给浏览器，手机上手感最好。
 import type { NodeState } from '../game/progress.ts';
+import type { Stars } from '../game/stars.ts';
 import { starRow } from './star-row.ts';
 
 /** 树上的一关 */
@@ -13,7 +14,7 @@ export interface TreeNode {
   /** 最好步数，没有是 0 */
   readonly best: number;
   /** 几颗星，没有是 0 */
-  readonly stars: 0 | 1 | 2 | 3;
+  readonly stars: 0 | Stars;
 }
 
 /** 一关的叶片放在哪 */

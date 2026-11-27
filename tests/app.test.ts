@@ -41,10 +41,9 @@ interface Inner {
         readonly depth: number;
         readonly stain: { isDyed(cell: number): boolean };
         cellCenter(cell: number): { x: number; z: number };
-        readonly group: { readonly position: { x: number; y: number; z: number } };
+        readonly group: { readonly position: { x: number; y: number; z: number }; readonly rotation: { x: number; y: number; z: number } };
       };
       readonly marble: { readonly radius: number; readonly group: { visible: boolean; readonly position: { x: number; y: number; z: number } } };
-      readonly tilt: { x: number; z: number };
     };
     readonly leaving: unknown;
     readonly ball: unknown;
@@ -81,7 +80,7 @@ interface BootOptions {
   /** 存着的"玩到第几关"。不给的话：有 bests 的是只有老存档的人（数字由它算出来），没有 bests 的是第一次来的人 */
   readonly reached?: number;
   readonly screen?: { readonly width: number; readonly height: number };
-  /** 用哪份关卡表，不给就是内置的 60 关 */
+  /** 用哪份关卡表，不给就是内置的 70 关 */
   readonly set?: LevelSet;
   /** 打开网站时地址栏里的地址，不给就是 / */
   readonly path?: string;
@@ -196,7 +195,7 @@ describe('playing a level', () => {
     expect(browser.el('tools').hidden).toBe(true);
     expect(browser.el('result-title').textContent).toBe('3 步通关');
     expect(browser.el('result-detail').textContent).toBe('最少 3 步');
-    expect(wonStars(browser, 'result-stars')).toBe(3);
+    expect(wonStars(browser, 'result-stars')).toBe(5);
     expect(savedBests(browser).b01).toBe(3);
   });
 
@@ -206,6 +205,21 @@ describe('playing a level', () => {
     await browser.seconds(1);
     expect(app.snapshot().steps).toBe(1);
     expect(app.game.pos).toBe(4);
+  });
+
+  it('keeps the tray perfectly still while the marble rolls, hits the wall and settles', async () => {
+    const { app, browser } = await boot({ bests: [3] });
+    const { tray } = app.view.board;
+    // 第 2 关的走法是 上左下左上：滚两步，每一帧都看托盘有没有动过（不倾斜，撞墙时也不晃）
+    for (const dir of ['U', 'L'] as const) {
+      await browser.key(dir);
+      for (let f = 0; f < 90; f++) {
+        await browser.frame(1000 / 60);
+        expect(tray.group.position, `${dir} 第 ${f} 帧`).toMatchObject({ x: 0, y: 0, z: 0 });
+        expect(tray.group.rotation, `${dir} 第 ${f} 帧`).toMatchObject({ x: 0, y: 0, z: 0 });
+      }
+    }
+    expect(app.snapshot().steps).toBe(2);
   });
 
   it('does not count a push straight into a wall', async () => {
@@ -231,12 +245,13 @@ describe('playing a level', () => {
 
   it('gives fewer stars for more steps and keeps the best result', async () => {
     const { browser } = await boot({ bests: [3], enter: 1 });
-    // 多绕两步再通关：上、下（滚回起点）、上、左、下，共 5 步
+    // 多绕两步再通关：上、下（滚回起点）、上、左、下，共 5 步，是最少步数的 1.67 倍
     await play(browser, 'UDULD');
     await browser.seconds(2);
     expect(browser.el('result-title').textContent).toBe('5 步通关');
     expect(browser.el('result-detail').textContent).toBe('最少 3 步，最好 3 步');
-    expect(wonStars(browser, 'result-stars')).toBe(2);
+    expect(wonStars(browser, 'result-stars')).toBe(3);
+    expect(browser.el('result-stars').getAttribute('aria-label')).toBe('3 颗星');
     expect(savedBests(browser).b01).toBe(3);
   });
 });
@@ -400,13 +415,13 @@ describe('the tree of levels, behind the "levels" button', () => {
   it('has a leaf for every level, and a new player can press only the first', async () => {
     const { browser } = await boot({ enter: null });
     const knots = browser.knots();
-    expect(knots).toHaveLength(60);
-    expect(knots.map((el) => el.getAttribute('data-level'))).toEqual(Array.from({ length: 60 }, (_, i) => String(i + 1)));
+    expect(knots).toHaveLength(70);
+    expect(knots.map((el) => el.getAttribute('data-level'))).toEqual(Array.from({ length: 70 }, (_, i) => String(i + 1)));
     expect(kind(knots[0])).toBe('open');
     expect(knots[0].disabled).toBe(false);
     expect(knots.slice(1).every((el) => kind(el) === 'locked' && el.disabled)).toBe(true);
     expect(numberOn(knots[0])).toBe('1');
-    expect(numberOn(knots[59])).toBe('60');
+    expect(numberOn(knots[69])).toBe('70');
   });
 
   it('grows the leaves on alternating sides of the trunk, tips up, each with its shadow under it', async () => {
@@ -453,14 +468,16 @@ describe('the tree of levels, behind the "levels" button', () => {
   });
 
   it('writes the stars and the best number of steps beside a level that was passed', async () => {
-    // 第 1 关最少 3 步，第 2 关 5 步，第 3 关 6 步
-    const { browser } = await boot({ bests: [3, 6, 9], enter: null });
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
-    expect(noteOf(knot(browser, 2))).toEqual({ stars: 2, text: '6 步' });
-    expect(noteOf(knot(browser, 3))).toEqual({ stars: 1, text: '9 步' });
-    expect(noteOf(knot(browser, 4))).toBeNull();
-    expect(knot(browser, 1).getAttribute('aria-label')).toBe('第 1 关，最好 3 步，3 颗星');
-    expect(knot(browser, 4).getAttribute('aria-label')).toBe('第 4 关');
+    // 第 1–5 关最少 3、5、6、7、8 步
+    const { browser } = await boot({ bests: [3, 7, 12, 15, 25], enter: null });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
+    expect(noteOf(knot(browser, 2))).toEqual({ stars: 4, text: '7 步' });
+    expect(noteOf(knot(browser, 3))).toEqual({ stars: 3, text: '12 步' });
+    expect(noteOf(knot(browser, 4))).toEqual({ stars: 2, text: '15 步' });
+    expect(noteOf(knot(browser, 5))).toEqual({ stars: 1, text: '25 步' });
+    expect(noteOf(knot(browser, 6))).toBeNull();
+    expect(knot(browser, 1).getAttribute('aria-label')).toBe('第 1 关，最好 3 步，5 颗星');
+    expect(knot(browser, 6).getAttribute('aria-label')).toBe('第 6 关');
   });
 
   it('counts a level as passed after its map was changed, but shows no stars until it is played again', async () => {
@@ -469,7 +486,7 @@ describe('the tree of levels, behind the "levels" button', () => {
     const { browser } = await boot({ enter: null, before: (b) => b.storage.set(SAVE, JSON.stringify(save)) });
     expect(browser.knots().slice(0, 3).map(kind)).toEqual(['done', 'done', 'open']);
     expect(noteOf(knot(browser, 1))).toBeNull();
-    expect(noteOf(knot(browser, 2))).toEqual({ stars: 3, text: '5 步' });
+    expect(noteOf(knot(browser, 2))).toEqual({ stars: 5, text: '5 步' });
   });
 
   it('opens with the furthest level whose turn it is in the middle of the screen', async () => {
@@ -557,7 +574,7 @@ describe('the tree of levels, behind the "levels" button', () => {
     expect(app.snapshot().phase).toBe('tree');
     expect(browser.el('result').hidden).toBe(true);
     expect(browser.knots().slice(0, 3).map(kind)).toEqual(['done', 'open', 'locked']);
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
     await enter(browser, 2);
     expect(app.snapshot()).toMatchObject({ level: 2, phase: 'playing' });
     expect(browser.el('guide').hidden).toBe(true);
@@ -572,7 +589,7 @@ describe('the tree of levels, behind the "levels" button', () => {
     expect(browser.knots().map(kind)).toEqual(['done', 'done', 'done', 'open']);
     expect(browser.el('tree').scrollTop).toBe(scrolledTo(4, 4));
     // 新插进来的那一关他没玩过：没有星星，但进得去
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
     expect(noteOf(knot(browser, 2))).toBeNull();
     await enter(browser, 2);
     expect(app.snapshot()).toMatchObject({ level: 2, id: 'x1', phase: 'playing' });
@@ -604,8 +621,8 @@ describe('the tree of levels, behind the "levels" button', () => {
     expect(board.style.width).toBe('390px');
     browser.resize(1280, 720);
     expect(board.style.width).toBe('560px');
-    expect(browser.knots()).toHaveLength(60);
-    expect(browser.el('tree').scrollTop).toBe(scrolledTo(1, 60, 560, 720));
+    expect(browser.knots()).toHaveLength(70);
+    expect(browser.el('tree').scrollTop).toBe(scrolledTo(1, 70, 560, 720));
     await browser.seconds(1);
     expect(app.view.stage.resizes).toHaveLength(resizes);
     expect(app.view.stage.renders).toBe(renders);
@@ -728,7 +745,7 @@ describe('leaving for the tree in the middle of things', () => {
     await browser.key('D');
     await browser.click('btn-levels');
     expect(app.snapshot().phase).toBe('tree');
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
     expect(kind(knot(browser, 2))).toBe('open');
     expect(savedBests(browser)).toEqual({ b01: 3 });
     // 已经回了树：通关面板和庆祝都不再冒出来
@@ -832,8 +849,16 @@ describe('the picture', () => {
     await browser.seconds(1);
     expect(stage.renders).toBeGreaterThan(before.renders);
     expect(stage.shadowRenders).toBe(before.shadows);
-    // 真的滚起来：托盘会倾斜、被撞得一晃
+    // 真的滚起来、撞上墙：托盘还是一动不动（不倾斜，也不晃），影子不用重画
+    const rolled = stage.renders;
     await browser.key('U');
+    await browser.seconds(1);
+    expect(stage.renders).toBeGreaterThan(rolled);
+    expect(stage.shadowRenders).toBe(before.shadows);
+    // 通关、换下一关：托盘滑走、新托盘滑进来，这时影子才跟着重画
+    await play(browser, 'LD');
+    await browser.seconds(2);
+    await browser.click('btn-next');
     await browser.seconds(1);
     expect(stage.shadowRenders).toBeGreaterThan(before.shadows);
   });
@@ -890,7 +915,7 @@ describe('the address of the page', () => {
     expect(inTurn.browser.entries).toEqual(['/12']);
   });
 
-  it.each(['/13', '/60', '/200'])('goes to the level in turn instead when the address is %s, which the player has not reached', async (path) => {
+  it.each(['/13', '/70', '/200'])('goes to the level in turn instead when the address is %s, which the player has not reached', async (path) => {
     const { app, browser } = await boot({ reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: 12, id: 'b12', phase: 'playing' });
     expect(browser.entries).toEqual(['/12']);
@@ -909,19 +934,19 @@ describe('the address of the page', () => {
   });
 
   it('opens on the last level for someone who has passed them all', async () => {
-    const { app, browser } = await boot({ reached: 61 });
-    expect(app.snapshot()).toMatchObject({ level: 60, id: 'b60', phase: 'playing' });
-    expect(browser.entries).toEqual(['/60']);
+    const { app, browser } = await boot({ reached: 71 });
+    expect(app.snapshot()).toMatchObject({ level: 70, id: 'b70', phase: 'playing' });
+    expect(browser.entries).toEqual(['/70']);
   });
 
   it('opens on the last level, with every leaf passed, for someone who had got further than there are levels now', async () => {
-    // 原来有 80 关，2026-11-26 起只剩 60 关：玩到第 75 关的老玩家，现在就是全通了
+    // 原来有 80 关，2026-11-26 起只剩 60 关，2026-11-27 起是 70 关：玩到第 75 关的老玩家，现在就是全通了
     const { app, browser } = await boot({ reached: 75 });
-    expect(app.snapshot()).toMatchObject({ level: 60, id: 'b60', phase: 'playing' });
-    expect(browser.entries).toEqual(['/60']);
+    expect(app.snapshot()).toMatchObject({ level: 70, id: 'b70', phase: 'playing' });
+    expect(browser.entries).toEqual(['/70']);
     await browser.click('btn-levels');
     const knots = browser.knots();
-    expect(knots).toHaveLength(60);
+    expect(knots).toHaveLength(70);
     expect(knots.every((el) => kind(el) === 'done' && !el.disabled)).toBe(true);
   });
 
@@ -1041,7 +1066,7 @@ describe('the address of the page', () => {
     expect(kinds.slice(0, 39).every((one) => one === 'done')).toBe(true);
     expect(kinds.slice(39, 42)).toEqual(['open', 'locked', 'locked']);
     // 真玩过的关星星还在，跳过去的那些没有
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
     expect(noteOf(knot(browser, 39))).toBeNull();
     await enter(browser, 39);
     expect(app.snapshot()).toMatchObject({ level: 39, id: 'b39', phase: 'playing' });
@@ -1096,8 +1121,8 @@ describe('the address of the page', () => {
     expect(app.snapshot()).toMatchObject({ level: 2, id: 'b02' });
     await browser.click('btn-levels');
     expect(browser.knots().slice(0, 4).map(kind)).toEqual(['done', 'open', 'locked', 'locked']);
-    expect(noteOf(knot(browser, 1))).toEqual({ stars: 3, text: '3 步' });
-    expect(noteOf(knot(browser, 2))).toEqual({ stars: 3, text: '5 步' });
+    expect(noteOf(knot(browser, 1))).toEqual({ stars: 5, text: '3 步' });
+    expect(noteOf(knot(browser, 2))).toEqual({ stars: 5, text: '5 步' });
     expect(noteOf(knot(browser, 3))).toBeNull();
     expect(knot(browser, 3).disabled).toBe(true);
   });
@@ -1118,13 +1143,13 @@ describe('the address of the page', () => {
 });
 
 describe('with all levels open', () => {
-  /** 内置的 60 关，配置页上的"开放全部关卡"开着 */
+  /** 内置的 70 关，配置页上的"开放全部关卡"开着 */
   const OPEN: LevelSet = { ...BUILTIN, openAll: true };
 
   it('lets a new player press every leaf on the tree', async () => {
     const { browser } = await boot({ set: OPEN, enter: null });
     const knots = browser.knots();
-    expect(knots).toHaveLength(60);
+    expect(knots).toHaveLength(70);
     expect(kind(knots[0])).toBe('open');
     expect(knots.slice(1).every((el) => kind(el) === 'free')).toBe(true);
     expect(knots.every((el) => !el.disabled)).toBe(true);
@@ -1150,7 +1175,7 @@ describe('with all levels open', () => {
     const kinds = browser.knots().map(kind);
     expect(kinds.slice(0, 12).every((one) => one === 'done')).toBe(true);
     expect(kinds.slice(12, 15)).toEqual(['open', 'free', 'free']);
-    expect(noteOf(knot(browser, 12))).toEqual({ stars: 3, text: `${LEVELS[11].par} 步` });
+    expect(noteOf(knot(browser, 12))).toEqual({ stars: 5, text: `${LEVELS[11].par} 步` });
     expect(noteOf(knot(browser, 5))).toBeNull();
   });
 
@@ -1165,7 +1190,7 @@ describe('with all levels open', () => {
     expect(browser.entries).toEqual(['/2', '/6', '/7']);
   });
 
-  it.each(['/40', '/60'])('opens the level in the address %s although the player has not got that far', async (path) => {
+  it.each(['/40', '/70'])('opens the level in the address %s although the player has not got that far', async (path) => {
     const { app, browser } = await boot({ set: OPEN, reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: Number(path.slice(1)), phase: 'playing' });
     expect(browser.entries).toEqual([path]);
@@ -1173,7 +1198,7 @@ describe('with all levels open', () => {
     expect(browser.storage.get(LEVEL)).toBe('12');
   });
 
-  it.each(['/61', '/200', '/0', '/abc'])('still goes to the level in turn when the address is %s, which is no level', async (path) => {
+  it.each(['/71', '/200', '/0', '/abc'])('still goes to the level in turn when the address is %s, which is no level', async (path) => {
     const { app, browser } = await boot({ set: OPEN, reached: 12, path });
     expect(app.snapshot()).toMatchObject({ level: 12, id: 'b12', phase: 'playing' });
     expect(browser.entries).toEqual(['/12']);
@@ -1213,7 +1238,7 @@ describe('with all levels open', () => {
     const bests = [3, 5, 0, 0, 0, 0, 0, 0, LEVELS[8].par];
     const { browser } = await boot({ set: OPEN, bests, reached: 3, enter: null });
     expect(kind(knot(browser, 9))).toBe('free');
-    expect(noteOf(knot(browser, 9))).toEqual({ stars: 3, text: `${LEVELS[8].par} 步` });
+    expect(noteOf(knot(browser, 9))).toEqual({ stars: 5, text: `${LEVELS[8].par} 步` });
     expect(knot(browser, 9).style.props['--tint']).toBeUndefined();
     expect(knot(browser, 1).style.props['--tint']).toBe('#516bc6');
   });
@@ -1380,7 +1405,7 @@ describe('a rectangular level', () => {
     await browser.seconds(2);
     expect(app.snapshot()).toMatchObject({ level: 51, steps: LEVELS[50].par, phase: 'done' });
     expect(browser.el('result-title').textContent).toBe(`${LEVELS[50].par} 步通关`);
-    expect(wonStars(browser, 'result-stars')).toBe(3);
+    expect(wonStars(browser, 'result-stars')).toBe(5);
   });
 
   it('keeps the way it lies when the window changes shape in the middle of the level, and follows the screen from the next level on', async () => {
@@ -1498,8 +1523,8 @@ describe('whatever is pressed, in whatever order', () => {
       expect(marbleOffCentre(app), `${where}：弹珠不在它该在的格子正中`).toBeLessThan(1e-6);
       expect(board.marble.group.position.y, where).toBeCloseTo(board.marble.radius, 9);
       expect(board.marble.group.visible, where).toBe(true);
-      expect(board.tilt, where).toMatchObject({ x: 0, z: 0 });
       expect(board.tray.group.position, where).toMatchObject({ x: 0, y: 0, z: 0 });
+      expect(board.tray.group.rotation, where).toMatchObject({ x: 0, y: 0, z: 0 });
       expect(browser.el('btn-undo').disabled, where).toBe(steps(app.game) === 0);
       expect(browser.el('result').hidden, where).toBe(app.phase !== 'done');
       expect(browser.el('tools').hidden, where).toBe(app.phase === 'done' || app.phase === 'tree');

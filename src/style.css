@@ -650,7 +650,7 @@ body {
   }
 }
 
-/* 第三步：三步把六格都染上，底下亮起三颗星 */
+/* 第三步：三步把六格都染上，底下亮起五颗星 */
 .demo-fill .trail-top {
   inset: 0 0 auto 0;
   height: var(--u);
@@ -786,14 +786,22 @@ body {
 }
 
 .demo .stars svg:nth-child(2) {
-  animation-delay: 0.26s;
+  animation-delay: 0.13s;
 }
 
 .demo .stars svg:nth-child(3) {
+  animation-delay: 0.26s;
+}
+
+.demo .stars svg:nth-child(4) {
+  animation-delay: 0.39s;
+}
+
+.demo .stars svg:nth-child(5) {
   animation-delay: 0.52s;
 }
 
-/* 后两颗晚一点亮，也就晚一点灭：灭得早一些，赶在这一遍演完之前 */
+/* 后面几颗晚一点亮，也就晚一点灭：灭得早一些，最后一颗也赶在这一遍演完之前 */
 @keyframes demo-star {
   0%,
   62% {
@@ -913,6 +921,14 @@ body {
 
 .result .stars svg.won:nth-child(3) {
   animation-delay: 0.28s;
+}
+
+.result .stars svg.won:nth-child(4) {
+  animation-delay: 0.42s;
+}
+
+.result .stars svg.won:nth-child(5) {
+  animation-delay: 0.56s;
 }
 
 @keyframes star-in {
